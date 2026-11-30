@@ -5,6 +5,7 @@ import { INQUIRY_KINDS, inquiryKind } from "@/lib/site-inquiries";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/contact" },
   title: "意见反馈与合作联系 | PriceAI",
   description: "提交平台建议、数据问题，或联系 PriceAI 洽谈赞助、批发与其他合作。",
 };

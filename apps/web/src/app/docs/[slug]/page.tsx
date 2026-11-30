@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { docsArticles, getDocArticle } from "@/lib/docs-content";
+import { siteOrigin } from "@/lib/site-origin";
 import { SiteFooter } from "../../site-footer";
 import { DocCard } from "../doc-card";
 
@@ -35,8 +36,7 @@ export default async function DocArticlePage({ params }: { params: Promise<{ slu
   const article = getDocArticle(slug);
   if (!article) notFound();
 
-  const deploymentOrigin = process.env.VERCEL_PROJECT_PRODUCTION_URL ?? process.env.VERCEL_URL;
-  const base = process.env.PUBLIC_BASE_URL ?? (deploymentOrigin ? `https://${deploymentOrigin}` : "http://localhost:3000");
+  const base = siteOrigin();
   const related = docsArticles.filter((item) => item.slug !== article.slug).slice(0, 3);
   const structuredData = {
     "@context": "https://schema.org",

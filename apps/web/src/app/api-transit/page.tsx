@@ -7,6 +7,7 @@ import { SiteFooter } from "../site-footer";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/api-transit" },
   title: "API 中转站价格榜 | PriceAI",
   description: "比较主流 API 中转站的公开价格、倍率、近 7 日稳定性、模型覆盖与来源渠道。",
 };

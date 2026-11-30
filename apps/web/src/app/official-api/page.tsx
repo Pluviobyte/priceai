@@ -8,6 +8,7 @@ import { PLAN_QUOTA_PROVIDERS, PLAN_QUOTAS_CHECKED_ON } from "@/lib/plan-quotas"
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/official-api" },
   title: "官方 API | PriceAI",
   description: "比较 AI 厂商官方 API 模型、输入输出 token 价格与来源渠道。",
 };

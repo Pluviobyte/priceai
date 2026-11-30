@@ -5,6 +5,7 @@ import { getPublicMarketChanges } from "@/lib/public-catalog";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/changes" },
   title: "价格与库存异动 | AI 价格雷达",
   description: "查看 AI 订阅公开报价在最近 24 小时、7 天或 30 天内的价格与库存变化。",
 };

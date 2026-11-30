@@ -3,6 +3,7 @@ import Link from "next/link";
 import { GuideShell } from "../guides/guide-shell";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/account-safety" },
   title: "AI 账号防封指南：为什么会被封、怎么降低风险、被封后怎么办 | PriceAI",
   description: "ChatGPT、Claude、Gemini、Grok 账号被封的常见原因，不同购买方式的风险差异，日常使用的安全习惯，以及被封后的申诉和售后处理。",
 };

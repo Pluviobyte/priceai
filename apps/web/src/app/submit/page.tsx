@@ -1,4 +1,8 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+
+// Title and description come from the root layout; only the canonical is set here.
+export const metadata: Metadata = { alternates: { canonical: "/submit" } };
 
 export const dynamic = "force-dynamic";
 

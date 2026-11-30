@@ -340,7 +340,7 @@ export function SiteHeader({ active = "home" }: { active?: HeaderSection }) {
               <button className="site-icon-button site-social-button site-theme-toggle" type="button" onClick={toggleTheme} aria-label={themeToggleLabel} title={themeToggleLabel} aria-pressed={dark}>
                 <Icon name={dark ? "sun" : "moon"} size={17} />
               </button>
-              <Link className={`site-icon-button site-social-button site-account-button site-login-entry${accountName ? " is-signed-in" : ""}`} href={loginHref} prefetch={typeof accountName === "string"} aria-label={accountName ? `${accountName}，已登录，查看个人账户` : accountName === null ? "登录个人账户" : "查看个人账户"} title={accountName ? `${accountName} · 已登录` : "个人账户"}>
+              <Link className={`site-icon-button site-social-button site-account-button site-login-entry${accountName ? " is-signed-in" : ""}`} href={loginHref} rel="nofollow" prefetch={typeof accountName === "string"} aria-label={accountName ? `${accountName}，已登录，查看个人账户` : accountName === null ? "登录个人账户" : "查看个人账户"} title={accountName ? `${accountName} · 已登录` : "个人账户"}>
                 {accountName ? (
                   <>
                     <span className="site-account-avatar" aria-hidden="true">{(Array.from(accountName)[0] ?? "我").toLocaleUpperCase()}</span>
@@ -390,7 +390,7 @@ export function SiteHeader({ active = "home" }: { active?: HeaderSection }) {
             <div className="site-drawer-foot">
               <button className="site-outline-link" type="button" aria-haspopup="dialog" onClick={() => setCommunityPlatform("qq")}>QQ 交流群</button>
               <button className="site-outline-link" type="button" aria-haspopup="dialog" onClick={() => setCommunityPlatform("wechat")}>微信交流群</button>
-              <Link className="site-outline-link site-account-navigation-link" href={loginHref} prefetch={typeof accountName === "string"}>{accountName ? `${accountName} · 已登录` : accountName === null ? "登录" : "个人账户"}<AccountNavigationStatus /></Link>
+              <Link className="site-outline-link site-account-navigation-link" href={loginHref} rel="nofollow" prefetch={typeof accountName === "string"}>{accountName ? `${accountName} · 已登录` : accountName === null ? "登录" : "个人账户"}<AccountNavigationStatus /></Link>
               <button className="site-outline-link" type="button" onClick={toggleTheme} aria-pressed={dark}>
                 <Icon name={dark ? "sun" : "moon"} size={16} />
                 {dark ? "浅色模式" : "深色模式"}

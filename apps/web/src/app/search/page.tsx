@@ -1,6 +1,10 @@
+import type { Metadata } from "next";
 import Form from "next/form";
 import { searchPublicOffers } from "@/lib/public-catalog";
 import { PublicOfferList } from "../public-offer-list";
+
+// Title and description come from the root layout; only the canonical is set here.
+export const metadata: Metadata = { alternates: { canonical: "/search" } };
 
 export const dynamic = "force-dynamic";
 

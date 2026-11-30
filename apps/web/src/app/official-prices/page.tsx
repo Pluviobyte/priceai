@@ -14,6 +14,7 @@ import { PriceComparison } from "./price-comparison";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/official-prices" },
   title: "AI 官方订阅价格对比 | PriceAI",
   description: "对比 ChatGPT、Claude 与 Grok 等 AI 官方订阅在官网、iOS Store 和 Google Play 的公开价格与购买条件。",
 };

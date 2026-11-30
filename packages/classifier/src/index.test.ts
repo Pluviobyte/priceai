@@ -408,3 +408,41 @@ test('Grok tiers follow the October 2026 names, old names by what they now are',
     ['gro普号（库存）', 'grok-account'],
   ] as const) assert.equal(classify(title).canonicalProductSlug, slug, title);
 });
+
+test('a plan word shared across vendors never files one brand under another', () => {
+  // Production titles that were listed under ChatGPT Plus. Every vendor sells a "Plus",
+  // and the ChatGPT rule accepts a bare "plus … 成品", so the brand decides whose it is.
+  for (const title of [
+    '需要自行绑卡，一经发货不退不换，Gemini plus 12个月激活链接（非成品号，请绑卡后再下单）24小时内质保',
+    'Gemini plus 12个月激活链接（非成品号，请绑卡后再下单）24小时内质保',
+    '🔥【超级福利款】Gemini plus 12个月激活链接（非成品号，无需绑卡，直接激活）',
+    '自营 Microsoft Office 365 Plus 独享账号',
+    'Microsoft Office 365 plus 成品账号-12 个月',
+    '【卡冲官方充值】美区 Grok 一年充值cdk（质保订阅） / plus 一年会员',
+    '美区|卡冲官方充值  Gork 首次半价 CDK 全套餐 / Plus',
+  ]) {
+    const slug = classify(title).canonicalProductSlug;
+    assert.ok(!slug?.startsWith('chatgpt'), `${title} -> ${slug}`);
+  }
+  // A Gemini listing may only land on a Google product.
+  assert.equal(classify('Gemini plus 12个月激活链接（非成品号，请绑卡后再下单）24小时内质保').canonicalProductSlug, 'gemini-account');
+  // Brandless plan words, and listings that name their own vendor, still resolve.
+  assert.equal(classify('Plus 成品号 未接🐴 11.27号新产 IC邮箱 账密2FA格式（gopay渠道）质保一小时').canonicalProductSlug, 'chatgpt-plus');
+  assert.equal(classify('GP·T Plus 谷歌渠道的Plus独享成品号（30天）丨质保30天订阅').canonicalProductSlug, 'chatgpt-plus');
+  // Naming two vendors is still a conflict, never a silent pick.
+  assert.ok(classify('ChatGPT Plus Claude Pro 成品号').confidence < 0.75);
+});
+
+test('a shelf cannot pull a listing that names another brand onto its own vendor', () => {
+  const withCategory = (rawTitle: string, rawCategory: string) => classifyOffer({ ...base, rawTitle, rawCategory });
+  assert.equal(withCategory('Microsoft Office 365 plus 成品账号一年', 'ChatGPT Plus').canonicalProductSlug, null);
+  assert.notEqual(withCategory('Gemini plus 12个月激活链接（非成品号，请绑卡后再下单）', 'ChatGPT Plus').canonicalProductSlug, 'chatgpt-plus');
+  // A brandless title still takes its plan from the shelf.
+  assert.equal(withCategory('独享成品号 质保30天', 'ChatGPT Plus').canonicalProductSlug, 'chatgpt-plus');
+});
+
+test('a mailbox sold for Plus accounts is not listed as ChatGPT Plus', () => {
+  const title = '（源头）plus账号专用长效换绑邮箱-iCloud邮箱（不是成品Plus！！！），（针对可以账密2fa登录网页版，登陆codex弹邮箱验证）';
+  assert.notEqual(classify(title).canonicalProductSlug, 'chatgpt-plus');
+  assert.equal(classify('ChatGPT Plus 成品号 一个月').canonicalProductSlug, 'chatgpt-plus');
+});

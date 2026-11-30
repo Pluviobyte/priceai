@@ -4,11 +4,10 @@ import { AnalyticsTags } from "./analytics-tags";
 import { PersistentSiteHeader } from "./persistent-site-header";
 import "./styles.css";
 import "./form-controls.css";
-
-const deploymentOrigin = process.env.VERCEL_PROJECT_PRODUCTION_URL ?? process.env.VERCEL_URL;
+import { siteOrigin } from "@/lib/site-origin";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.PUBLIC_BASE_URL ?? (deploymentOrigin ? `https://${deploymentOrigin}` : "http://localhost:3000")),
+  metadataBase: new URL(siteOrigin()),
   title: "PriceAI | AI 订阅充值与 API 中转权威比价平台",
   description: "AI 会员充值、成品号、兑换码与模型接口中转的价格对照：官方价附厂商页面证据，渠道报价标注交付方式、库存与最后确认时间。不销售、不代收款、不替渠道背书。",
   openGraph: {

@@ -13,6 +13,10 @@ const nextConfig: NextConfig = {
   experimental: {
     typedEnv: true,
   },
+  async redirects() {
+    // www.priceai.io answered 200 with the same pages, so Google kept two copies of the site.
+    return [{ source: "/:path*", has: [{ type: "host", value: "www.priceai.io" }], destination: "https://priceai.io/:path*", permanent: true }];
+  },
   async headers() {
     return [{ source: "/:path*", headers: [
       { key: "X-Content-Type-Options", value: "nosniff" },

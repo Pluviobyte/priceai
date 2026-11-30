@@ -17,6 +17,7 @@ import { SiteFooter } from "../../site-footer";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
+  alternates: { canonical: "/official-prices/regions" },
   title: "AI 官方订阅地区价格对照表 | PriceAI",
   description: "横向比较 ChatGPT、Claude、Gemini 与 Grok 官方订阅在不同国家和应用商店的原币价格、人民币估算与核验时间。",
 };

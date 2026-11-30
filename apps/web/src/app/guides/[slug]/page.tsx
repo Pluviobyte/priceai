@@ -7,7 +7,7 @@ import { guides } from "../guide-content";
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const guide = guides[slug];
-  return guide ? { title: `${guide.title} | PriceAI`, description: guide.description } : { title: "指南 | PriceAI" };
+  return guide ? { title: `${guide.title} | PriceAI`, description: guide.description, alternates: { canonical: `/guides/${slug}` } } : { title: "指南 | PriceAI" };
 }
 
 export default async function GuidePage({ params }: { params: Promise<{ slug: string }> }) {

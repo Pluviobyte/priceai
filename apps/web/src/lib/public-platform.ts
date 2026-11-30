@@ -1,5 +1,6 @@
 import { currentAnomalyCount } from "./current-anomalies";
 import { databasePool, query } from "./database";
+import { createAsyncCache, createStaleWhileRevalidate } from "./async-cache";
 
 export interface PublicHealthSummary {
   publishedAt: Date | null;
@@ -42,6 +43,21 @@ interface HealthRow {
   current_offer_count: string;
   stale_offer_count: string;
   open_anomaly_count: string;
+}
+
+// The health query scans sources, the last day of crawl runs and every published offer; it took
+// 4-11 s in November 2026 and sometimes crossed the 10 s statement timeout, so /status answered 500.
+// The page shares one read per minute, and figures up to 15 minutes old answer while the next one
+// loads. /api/v1/health keeps reading live through getPublicHealth.
+const HEALTH_BUCKET_MS = 60_000;
+const healthCache = createAsyncCache<number, PublicHealthSummary>({ ttlMs: HEALTH_BUCKET_MS * 2, maxEntries: 2 });
+const healthStale = createStaleWhileRevalidate(healthCache, {
+  maxStaleMs: 15 * 60_000,
+  onBackgroundError: error => console.error("public_health_refresh_failed", error),
+});
+
+export async function getCachedPublicHealth(): Promise<PublicHealthSummary> {
+  return (await healthStale.get(Math.floor(Date.now() / HEALTH_BUCKET_MS), getPublicHealth)).value;
 }
 
 export async function getPublicHealth(): Promise<PublicHealthSummary> {

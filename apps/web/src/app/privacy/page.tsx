@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-export const metadata: Metadata = { title: "账户隐私说明 | PriceAI" };
+export const metadata: Metadata = { alternates: { canonical: "/privacy" }, title: "账户隐私说明 | PriceAI" };
 export default function PrivacyPage() {
   return <main className="priceai-login-page"><section><h1>账户隐私说明</h1>
     <p>更新日期：2026 年 9 月 20 日</p>

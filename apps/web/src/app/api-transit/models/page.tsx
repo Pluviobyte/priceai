@@ -4,7 +4,7 @@ import { getTransitOverview, getTransitPrices } from "@/lib/public-pricing";
 import { SiteFooter } from "../../site-footer";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "中转 API 模型价格 | PriceAI" };
+export const metadata: Metadata = { alternates: { canonical: "/api-transit/models" }, title: "中转 API 模型价格 | PriceAI" };
 
 export default async function TransitModelsPage({ searchParams }: { searchParams: Promise<{ provider?: string; page?: string }> }) {
   const params = await searchParams;

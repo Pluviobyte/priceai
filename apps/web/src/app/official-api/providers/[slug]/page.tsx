@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  return { title: `${slug} 官方 API | PriceAI` };
+  return { title: `${slug} 官方 API | PriceAI`, alternates: { canonical: `/official-api/providers/${encodeURIComponent(slug)}` } };
 }
 
 export default async function ApiProviderPage({ params }: { params: Promise<{ slug: string }> }) {

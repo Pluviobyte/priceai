@@ -5,7 +5,7 @@ import type {
   RawOfferInput,
 } from "@price-radar/schema";
 
-const VERSION = "rules-2026-10-26.1";
+const VERSION = "rules-2026-11-27.1";
 
 interface ProductRule {
   slug: string;
@@ -43,7 +43,9 @@ const MAILBOX_AS_ITEM = /(?:长效|注册专用|注册用|账密|自助)[^,，�
 
 // Mentioning Plus is not selling Plus: "非plus" denies it, "可升级plus"/"开plus绑定专用"
 // describe what a mailbox can later be used for, and 子邮箱/隐私邮箱 name the mailbox itself.
-const PLUS_NOT_SOLD = /非\s*plus|(?:可|支持|能)\s*升级[^a-z]{0,2}plus|开\s*plus[^。]{0,4}(?:绑定|专用)|子邮箱|隐私邮箱|邮箱\s*母号|free\s*号/i;
+// A listing that says it is "不是成品Plus" sells a mailbox for Plus accounts, not Plus itself; one
+// at ¥1.1 was the cheapest "ChatGPT Plus" offer in November 2026.
+const PLUS_NOT_SOLD = /非\s*plus|不是\s*(?:成品\s*)?plus|(?:可|支持|能)\s*升级[^a-z]{0,2}plus|开\s*plus[^。]{0,4}(?:绑定|专用)|子邮箱|隐私邮箱|邮箱\s*母号|free\s*号/i;
 
 // Card shops file tutorials, tools and spare mailboxes under a plan's category, which
 // then sets that plan's minimum price. None of these deliver the subscription itself.
@@ -423,7 +425,9 @@ function matchProduct(text: string): {
   matchedRules: string[];
   conflicts: string[];
 } {
+  const brands = namedBrands(text);
   const eligible = (rule: ProductRule) =>
+    brandPermits(rule.slug, brands) &&
     rule.include.some((pattern) => pattern.test(text)) &&
     (rule.require?.every((pattern) => pattern.test(text)) ?? true) &&
     !rule.exclude?.some((pattern) => pattern.test(text)) &&
@@ -611,7 +615,7 @@ function extractAttributes(text: string, mode: OfferMode): OfferAttributes {
 const TITLE_VENDORS: Record<string, RegExp> = {
   openai: /chat\s*gpt|\bgpt|codex|openai/i,
   anthropic: /claude/i,
-  google: /gemini|google\s*ai/i,
+  google: /gemini|google\s*(?:ai|one)/i,
   xai: /grok/i,
 };
 
@@ -621,6 +625,25 @@ function productVendor(slug: string): string {
   if (/^(?:gemini|google)/.test(slug)) return "google";
   if (/grok/.test(slug)) return "xai";
   return slug;
+}
+
+// Every vendor sells a "Plus", a "Pro" or a "Team", and the ChatGPT rules accept the
+// bare plan word ("Plus 成品号"), so "Gemini plus 12个月激活链接（非成品号…）", "Microsoft
+// Office 365 Plus" and "Grok 一年充值cdk / plus 一年会员" were all filed as ChatGPT Plus.
+// The brand a listing names therefore decides whose plan it can be: a plan rule fires
+// only when the text names that rule's vendor, or names no brand at all. A listing that
+// names both still reaches both rules and is reported as a conflict.
+function namedBrands(text: string): string[] {
+  const brands = Object.entries(TITLE_VENDORS)
+    .filter(([, pattern]) => pattern.test(text)).map(([vendor]) => vendor);
+  // Any other AI vendor or consumer brand counts as "someone else's".
+  if (VENDOR_OTHER.test(text) || NON_AI_BRANDS.test(text)) brands.push("other");
+  return brands;
+}
+
+function brandPermits(slug: string, brands: string[]): boolean {
+  const vendor = productVendor(slug);
+  return !(vendor in TITLE_VENDORS) || brands.length === 0 || brands.includes(vendor);
 }
 
 export function classifyOffer(offer: RawOfferInput): ClassificationResult {
@@ -635,15 +658,14 @@ export function classifyOffer(offer: RawOfferInput): ClassificationResult {
   const fromCategory = titleIsPrecise ? null : matchProduct(normalizedProductText(offer));
   // A title that names its own vendor keeps it, even when it only says "account": a
   // Dreamina account on a Grok shelf is not a Grok plan.
-  const namedVendors = [...new Set(Object.entries(TITLE_VENDORS)
-    .filter(([, pattern]) => pattern.test(titleText)).map(([vendor]) => vendor))];
+  const namedVendors = namedBrands(titleText);
   const categoryVendor = fromCategory?.slug ? productVendor(fromCategory.slug) : null;
   const matched = !fromCategory ? titleMatch
     : titleMatch.slug && fromCategory.slug && productVendor(titleMatch.slug) !== categoryVendor
       ? titleMatch
-      // A title naming only Grok on a ChatGPT shelf is not ChatGPT, even when no rule
-      // can say which Grok product it is.
-      : namedVendors.length === 1 && categoryVendor && categoryVendor in TITLE_VENDORS && namedVendors[0] !== categoryVendor
+      // A title naming only Grok (or Office) on a ChatGPT shelf is not ChatGPT, even
+      // when no rule can say which product it is.
+      : namedVendors.length > 0 && categoryVendor && categoryVendor in TITLE_VENDORS && !namedVendors.includes(categoryVendor)
         ? { slug: null, matchedRules: [], conflicts: [] }
         : fromCategory;
   const accountSlug = matched.slug ? PLAN_ACCOUNT[matched.slug] : undefined;
