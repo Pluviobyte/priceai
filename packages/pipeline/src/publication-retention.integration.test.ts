@@ -234,3 +234,53 @@ test('15-minute full snapshots preserve live prices, membership, history and res
     assert.deepEqual((await db.execute(sql`select * from published_offer_snapshots where publish_generation_id=${first.generationId}::uuid`)).rows,snapshotBefore);
   }finally{await handle.close();await admin.query(`drop database "${name}"`);await admin.end();}
 });
+
+test('a catalogue larger than one read chunk publishes every item once and keeps a stable fingerprint',{skip:!adminUrl},async()=>{
+  const admin=new pg.Client({connectionString:adminUrl});await admin.connect();
+  const name=`price_retention_test_${randomUUID().replaceAll('-','')}`;
+  await admin.query(`create database "${name}"`);
+  const url=new URL(adminUrl!);url.pathname=`/${name}`;
+  const handle=createDatabase(url.toString());const db=handle.db;
+  const merchant=randomUUID();
+  const at=new Date('2026-09-16T10:00:00Z');
+  const minute=(n:number)=>new Date(at.getTime()+n*60000);
+  const count=async(table:string)=>Number((await db.execute(sql.raw(`select count(*)::int n from ${table}`))).rows[0]!.n);
+  try{
+    await migrate(db,{migrationsFolder:fileURLToPath(new URL('../../database/drizzle/',import.meta.url))});
+    await seedCanonicalProducts(db);
+    await db.execute(sql`insert into merchants(id,name,slug) values(${merchant}::uuid,'Test merchant','test-merchant')`);
+    // Two sources and 4,100 items: three read chunks, with one source split across a boundary.
+    for(const [index,items] of [2500,1600].entries()){
+      const source=randomUUID(),run=randomUUID();
+      await db.execute(sql`insert into sources(id,merchant_id,platform_kind,platform_merchant_id,canonical_entry_url,collector_kind,enabled)
+        values(${source}::uuid,${merchant}::uuid,'test',${`shop-${index}`},${`https://example.com/shop-${index}`},'json_feed',true)`);
+      await db.execute(sql`insert into crawl_runs(id,source_id,collector_kind,collector_version,status,complete_snapshot)
+        values(${run}::uuid,${source}::uuid,'json_feed','1','success',true)`);
+      await db.execute(sql`update sources set latest_complete_run_id=${run}::uuid where id=${source}::uuid`);
+      await db.execute(sql`insert into raw_offer_snapshots(crawl_run_id,source_id,source_item_id,raw_title,raw_description,raw_price_text,raw_price_numeric,currency,stock_count,stock_state_hint,product_url,captured_at,raw_payload_hash)
+        select ${run}::uuid,${source}::uuid,'item-'||n,'ChatGPT Plus 独享账号 月付',repeat('说明',200),(100+n)::text,(100+n)::numeric,'CNY',10,'in_stock',
+          'https://example.com/item/'||n,${at},'test-payload-hash-'||n from generate_series(1,${items}::int) n`);
+    }
+    const first=await publishLatestSnapshots(db,{now:at});
+    assert.equal(first.unchanged,false);assert.equal(first.offerCount,4100);assert.equal(first.sourceCount,2);
+    assert.equal(await count('offers'),4100);assert.equal(await count('offer_matches'),4100);
+    assert.equal(await count('offer_price_history'),4100);
+    assert.equal(await count('published_offer_snapshots'),4100);
+    assert.equal(Number((await db.execute(sql`select count(*)::int n from offers where publish_generation_id=${first.generationId}::uuid`)).rows[0]!.n),4100);
+
+    // Same content: chunked reads must reproduce the fingerprint and reuse matches and history.
+    const same=await publishLatestSnapshots(db,{now:minute(15)});
+    assert.equal(same.unchanged,true);assert.equal(same.generationId,first.generationId);assert.equal(same.offerCount,4100);
+    assert.equal(same.snapshotDeferredUntil,undefined);
+    assert.equal(await count('offer_matches'),4100);assert.equal(await count('offer_price_history'),4100);
+
+    // One changed item anywhere in the catalogue publishes a new version with one history row.
+    await db.execute(sql`update raw_offer_snapshots set raw_price_numeric='9',raw_price_text='9'
+      where id=(select id from raw_offer_snapshots where source_item_id='item-1600' order by id desc limit 1)`);
+    const changed=await publishLatestSnapshots(db,{now:minute(30)});
+    assert.equal(changed.unchanged,false);assert.equal(changed.offerCount,4100);
+    assert.equal(await count('offer_price_history'),4101);assert.equal(await count('offers'),4100);
+    const generation=(await db.execute(sql`select added_count,removed_count,changed_count from publish_generations where id=${changed.generationId}::uuid`)).rows[0]!;
+    assert.deepEqual({added:generation.added_count,removed:generation.removed_count,changed:generation.changed_count},{added:0,removed:0,changed:1});
+  }finally{await handle.close();await admin.query(`drop database "${name}"`);await admin.end();}
+});

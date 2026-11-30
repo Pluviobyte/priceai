@@ -27,6 +27,7 @@ import {
   rawOfferInputSchema,
   type ClassificationResult,
   type FreshnessState,
+  type RawOfferInput,
 } from "@price-radar/schema";
 
 export const FULL_SNAPSHOT_INTERVAL_MS = 15 * 60_000;
@@ -50,6 +51,112 @@ export interface PublishResult {
   snapshotDeferredUntil?: string;
 }
 
+/** Raw rows read per round trip. Bounds the heap to one chunk of titles and
+ * descriptions at a time, however large the catalogue grows. */
+const PUBLISH_CHUNK_ROWS = 2_000;
+
+type PublishTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+type CurrentOffer = Pick<typeof offers.$inferSelect, "id" | "sourceId" | "sourceItemId" | "price" | "stockCount" | "stockState">;
+type OfferValues = typeof offers.$inferInsert;
+
+/** The live-offer write for one classified item, detached from its raw row. */
+interface LiveOfferWrite {
+  sourceId: string;
+  sourceItemId: string;
+  canonicalProductId: string;
+  rawId: string;
+  crawlRunId: string;
+  price: RawOfferInput["price"];
+  currency: RawOfferInput["currency"];
+  stockCount: number | undefined;
+  stockState: RawOfferInput["stockState"];
+  availabilityState: NonNullable<OfferValues["availabilityState"]>;
+  freshnessState: FreshnessState;
+  riskFacts: ClassificationResult["attributes"]["riskFacts"];
+  offerMode: ClassificationResult["attributes"]["offerMode"];
+  productUrl: string;
+  capturedAt: Date;
+  classificationConfidence: string;
+  quarantineReason: string | null;
+  hasAnomalies: boolean;
+  existing: CurrentOffer | undefined;
+}
+
+async function writeLiveOffer(tx: PublishTransaction, write: LiveOfferWrite, targetGenerationId: string, now: Date): Promise<void> {
+  const [publishedOffer] = await tx
+    .insert(offers)
+    .values({
+      sourceId: write.sourceId,
+      sourceItemId: write.sourceItemId,
+      canonicalProductId: write.canonicalProductId,
+      latestRawSnapshotId: write.rawId,
+      price: write.price,
+      currency: write.currency,
+      ...(write.stockCount !== undefined ? { stockCount: write.stockCount } : {}),
+      stockState: write.stockState,
+      availabilityState: write.availabilityState,
+      freshnessState: write.freshnessState,
+      riskFacts: write.riskFacts,
+      offerMode: write.offerMode,
+      productUrl: write.productUrl,
+      lastSeenAt: write.capturedAt,
+      offerVerifiedAt: write.capturedAt,
+      lastCheckedAt: write.capturedAt,
+      classificationConfidence: write.classificationConfidence,
+      quarantineReason: write.quarantineReason,
+      publishGenerationId: targetGenerationId,
+    })
+    .onConflictDoUpdate({
+      target: [offers.sourceId, offers.sourceItemId],
+      set: {
+        canonicalProductId: write.canonicalProductId,
+        latestRawSnapshotId: write.rawId,
+        price: write.price,
+        currency: write.currency,
+        stockCount: write.stockCount ?? null,
+        stockState: write.stockState,
+        availabilityState: write.availabilityState,
+        freshnessState: write.freshnessState,
+        riskFacts: write.riskFacts,
+        offerMode: write.offerMode,
+        productUrl: write.productUrl,
+        lastSeenAt: write.capturedAt,
+        offerVerifiedAt: write.capturedAt,
+        lastCheckedAt: write.capturedAt,
+        classificationConfidence: write.classificationConfidence,
+        quarantineReason: write.quarantineReason,
+        publishGenerationId: targetGenerationId,
+        updatedAt: now,
+      },
+    })
+    .returning({ id: offers.id });
+  if (!publishedOffer) throw new Error("offer_upsert_failed");
+  if (write.hasAnomalies) {
+    await tx
+      .update(offerAnomalies)
+      .set({ offerId: publishedOffer.id })
+      .where(and(eq(offerAnomalies.rawOfferSnapshotId, write.rawId), sql`${offerAnomalies.offerId} is distinct from ${publishedOffer.id}::uuid`));
+  }
+
+  const existing = write.existing;
+  const changed =
+    !existing ||
+    existing.price !== write.price ||
+    existing.stockCount !== (write.stockCount ?? null) ||
+    existing.stockState !== write.stockState;
+  if (changed) {
+    await tx.insert(offerPriceHistory).values({
+      offerId: publishedOffer.id,
+      price: write.price,
+      currency: write.currency,
+      ...(write.stockCount !== undefined ? { stockCount: write.stockCount } : {}),
+      stockState: write.stockState,
+      observedAt: now,
+      crawlRunId: write.crawlRunId,
+    });
+  }
+}
+
 function freshnessFor(capturedAt: Date, now: Date): FreshnessState {
   const ageMs = now.getTime() - capturedAt.getTime();
   if (ageMs <= 6 * 60 * 60_000) return "fresh";
@@ -67,8 +174,10 @@ export async function publishLatestSnapshots(
     // Shared by publication, rollback and retention. Never queue behind another publisher.
     const lock = await tx.execute(sql`select pg_try_advisory_xact_lock(718231, 1) as acquired`);
     if (!lock.rows[0]?.acquired) throw new Error('publication_busy');
+    // Identities only. Titles, descriptions and prior matches are read in bounded
+    // chunks below: holding all of them for the whole transaction outgrew the heap.
     const rows = await tx
-      .select({ raw: rawOfferSnapshots, source: sources })
+      .select({ rawId: rawOfferSnapshots.id, sourceId: sources.id, merchantId: sources.merchantId })
       .from(rawOfferSnapshots)
       .innerJoin(
         sources,
@@ -136,23 +245,30 @@ export async function publishLatestSnapshots(
       sourceItemId:offers.sourceItemId,price:offers.price,stockCount:offers.stockCount,
       stockState:offers.stockState}).from(offers);
     const existingOffers = new Map(currentOffers.map(offer => [JSON.stringify([offer.sourceId,offer.sourceItemId]),offer]));
-    const priorMatches = new Map<string, {match:typeof offerMatches.$inferSelect; attributes:typeof offerAttributes.$inferSelect|null}>();
-    for (let offset=0;offset<rows.length;offset+=5000) {
-      const previousRows=await tx.select({match:offerMatches,attributes:offerAttributes})
-        .from(offerMatches).leftJoin(offerAttributes,eq(offerAttributes.offerMatchId,offerMatches.id))
-        .where(inArray(offerMatches.rawOfferSnapshotId,rows.slice(offset,offset+5000).map(row=>row.raw.id)));
-      for(const previousRow of previousRows) priorMatches.set(previousRow.match.rawOfferSnapshotId,previousRow);
-    }
-    const anomalyState = await loadAnomalyState(tx, rows.map(row => ({ sourceId: row.source.id, sourceItemId: row.raw.sourceItemId, rawId: row.raw.id })));
     const productIds = new Set<string>();
     const sourceIds = new Set<string>();
     let offerCount = 0;
     let quarantinedCount = 0;
     const contentHashes: string[] = [];
     const retainedLiveIds: string[] = [];
-    const updateLiveOffers: Array<(generationId: string) => Promise<void>> = [];
+    const liveOfferWrites: LiveOfferWrite[] = [];
 
-    for (const row of rows) {
+    for (let offset = 0; offset < rows.length; offset += PUBLISH_CHUNK_ROWS) {
+     const chunk = rows.slice(offset, offset + PUBLISH_CHUNK_ROWS);
+     const chunkRawIds = chunk.map(identity => identity.rawId);
+     const rawById = new Map((await tx.select().from(rawOfferSnapshots)
+       .where(inArray(rawOfferSnapshots.id, chunkRawIds))).map(rawRow => [rawRow.id, rawRow]));
+     const priorMatches = new Map<string, {match:typeof offerMatches.$inferSelect; attributes:typeof offerAttributes.$inferSelect|null}>();
+     const previousRows=await tx.select({match:offerMatches,attributes:offerAttributes})
+       .from(offerMatches).leftJoin(offerAttributes,eq(offerAttributes.offerMatchId,offerMatches.id))
+       .where(inArray(offerMatches.rawOfferSnapshotId,chunkRawIds));
+     for(const previousRow of previousRows) priorMatches.set(previousRow.match.rawOfferSnapshotId,previousRow);
+     const anomalyState = await loadAnomalyState(tx, [...rawById.values()].map(rawRow => ({ sourceId: rawRow.sourceId, sourceItemId: rawRow.sourceItemId, rawId: rawRow.id })));
+     for (const identity of chunk) {
+      const rawRow = rawById.get(identity.rawId);
+      // Removed with its source after the identity read; it is no longer part of the catalogue.
+      if (!rawRow) continue;
+      const row = { raw: rawRow, source: { id: identity.sourceId, merchantId: identity.merchantId } };
       const raw = rawOfferInputSchema.parse({
         sourceItemId: row.raw.sourceItemId,
         rawTitle: row.raw.rawTitle,
@@ -300,83 +416,34 @@ export async function publishLatestSnapshots(
       }));
 
       if (existing) retainedLiveIds.push(existing.id);
-      updateLiveOffers.push(async (targetGenerationId) => {
-        const [publishedOffer] = await tx
-          .insert(offers)
-          .values({
-            sourceId: row.source.id,
-            sourceItemId: raw.sourceItemId,
-            canonicalProductId: product.id,
-            latestRawSnapshotId: row.raw.id,
-            price: raw.price,
-            currency: raw.currency,
-            ...(raw.stockCount !== undefined ? { stockCount: raw.stockCount } : {}),
-            stockState: raw.stockState,
-            availabilityState: eligibility.availabilityState,
-            freshnessState,
-            riskFacts: attributes.riskFacts,
-            offerMode: attributes.offerMode,
-            productUrl: raw.productUrl,
-            lastSeenAt: row.raw.capturedAt,
-            offerVerifiedAt: row.raw.capturedAt,
-            lastCheckedAt: row.raw.capturedAt,
-            classificationConfidence: String(classification.confidence),
-            quarantineReason,
-            publishGenerationId: targetGenerationId,
-          })
-          .onConflictDoUpdate({
-            target: [offers.sourceId, offers.sourceItemId],
-            set: {
-              canonicalProductId: product.id,
-              latestRawSnapshotId: row.raw.id,
-              price: raw.price,
-              currency: raw.currency,
-              stockCount: raw.stockCount ?? null,
-              stockState: raw.stockState,
-              availabilityState: eligibility.availabilityState,
-              freshnessState,
-              riskFacts: attributes.riskFacts,
-              offerMode: attributes.offerMode,
-              productUrl: raw.productUrl,
-              lastSeenAt: row.raw.capturedAt,
-              offerVerifiedAt: row.raw.capturedAt,
-              lastCheckedAt: row.raw.capturedAt,
-              classificationConfidence: String(classification.confidence),
-              quarantineReason,
-              publishGenerationId: targetGenerationId,
-              updatedAt: now,
-            },
-          })
-          .returning({ id: offers.id });
-        if (!publishedOffer) throw new Error("offer_upsert_failed");
-        if (detectedAnomalies.length > 0) {
-          await tx
-            .update(offerAnomalies)
-            .set({ offerId: publishedOffer.id })
-            .where(and(eq(offerAnomalies.rawOfferSnapshotId, row.raw.id), sql`${offerAnomalies.offerId} is distinct from ${publishedOffer.id}::uuid`));
-        }
-
-        const changed =
-          !existing ||
-          existing.price !== raw.price ||
-          existing.stockCount !== (raw.stockCount ?? null) ||
-          existing.stockState !== raw.stockState;
-        if (changed) {
-          await tx.insert(offerPriceHistory).values({
-            offerId: publishedOffer.id,
-            price: raw.price,
-            currency: raw.currency,
-            ...(raw.stockCount !== undefined ? { stockCount: raw.stockCount } : {}),
-            stockState: raw.stockState,
-            observedAt: now,
-            crawlRunId: row.raw.crawlRunId,
-          });
-        }
+      // Written after the generation is decided. Keep only the fields that write
+      // needs, so the raw row and its description can be released with the chunk.
+      liveOfferWrites.push({
+        sourceId: row.source.id,
+        sourceItemId: raw.sourceItemId,
+        canonicalProductId: product.id,
+        rawId: row.raw.id,
+        crawlRunId: row.raw.crawlRunId,
+        price: raw.price,
+        currency: raw.currency,
+        stockCount: raw.stockCount,
+        stockState: raw.stockState,
+        availabilityState: eligibility.availabilityState,
+        freshnessState,
+        riskFacts: attributes.riskFacts,
+        offerMode: attributes.offerMode,
+        productUrl: raw.productUrl,
+        capturedAt: row.raw.capturedAt,
+        classificationConfidence: String(classification.confidence),
+        quarantineReason,
+        hasAnomalies: detectedAnomalies.length > 0,
+        existing,
       });
 
       offerCount += 1;
       productIds.add(product.id);
       sourceIds.add(row.source.id);
+     }
     }
 
     if (offerCount === 0 && !options.allowEmpty) {
@@ -396,7 +463,7 @@ export async function publishLatestSnapshots(
         where publish_generation_id=${previous.id}::uuid and id not in
           (select value::uuid from jsonb_array_elements_text(${JSON.stringify(retainedLiveIds)}::jsonb))`);
     }
-    for (const update of updateLiveOffers) await update(generation.id);
+    for (const write of liveOfferWrites) await writeLiveOffer(tx, write, generation.id, now);
     if (reuseSnapshot && previous) {
       await tx.update(publicationChannels).set({updatedAt:now}).where(eq(publicationChannels.channel,channel));
       return { generationId: previous.id, previousGenerationId: previous.previousGenerationId,
