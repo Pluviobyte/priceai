@@ -5,7 +5,7 @@ import type {
   RawOfferInput,
 } from "@price-radar/schema";
 
-const VERSION = "rules-2026-12-01.1";
+const VERSION = "rules-2026-12-01.2";
 
 interface ProductRule {
   slug: string;
@@ -13,6 +13,8 @@ interface ProductRule {
   exclude?: RegExp[];
   /** Every pattern must also match. Gates brandless plan words on card-shop wording. */
   require?: RegExp[];
+  /** A condition a pattern cannot state, such as "names exactly this price tier". */
+  test?: (text: string) => boolean;
 }
 
 // Card-shop purchase wording. Note: `\b` is defined on [A-Za-z0-9_] and therefore
@@ -22,7 +24,7 @@ const PURCHASE_CONTEXT = /充值|代充|直充|成品|普号|空号|账号|月�
 // Other vendors' plans, and unrelated memberships that also use "plus"/"team".
 // Only the brandless rules below consult these; branded rules keep reporting
 // cross-vendor matches as conflicts.
-const VENDOR_OTHER = /claude|gemini|google\s*ai|grok|cursor|perplexity|kiro|suno|即梦|dreamina|midjourney|sora|runway|kling|可灵|canva|可画|figma|notion|firefly|deepseek|豆包|doubao/i;
+const VENDOR_OTHER = /claude|gemini|google\s*ai|grok|cursor|perplexity|kiro|suno|即梦|dreamina|midjourney|sora|runway|kling|可灵|canva|可画|figma|notion|firefly|deepseek|豆包|doubao|windsurf|devin|lovable|manus|copilot|duolingo|多邻国|capcut|augment|elevenlabs|heygen/i;
 const NON_AI_BRANDS = /京东|淘宝|拼多多|百度|华为|小米|腾讯|爱奇艺|优酷|芒果|酷狗|网易云|喜马拉雅|剪映|网盘|文库|影视|视频会员|音乐|打车|外卖|粉丝|抖音|快手|美团|饿了么|迅雷|夸克|steam|netflix|spotify|youtube|disney|office|wps/i;
 
 // Another vendor's assistant, often shelved under an OpenAI category by mistake.
@@ -35,11 +37,11 @@ const OTHER_ASSISTANTS = /文心|通义|讯飞|kimi|智谱|glm|混元/i;
 // "已接码"/"未接马" instead describes an account that is already verified, so it is an
 // attribute of the thing being sold and must never outrank the plan or mailbox it modifies.
 // Shops also sell the step itself without the word 接码: "【codex手机号验证】", "Codex过一次性验证".
-const VERIFICATION_SERVICE = /(?<![已未带含不])接\s*(?:码|马|🐎)(?!\s*(?:后|之后|可|能|即))|(?<![未没不无]绑定?手机)验证码|(?:codex|gpt|openai)\s*手机号(?!\s*已)|(?<![免无需不绑已])手机号\s*验证|一次性验证/i;
+const VERIFICATION_SERVICE = /(?<![已未带含不])接\s*(?:码|马|🐎)(?!\s*(?:后|之后|可(?!以?二次)|能|即))|(?<![未没不无]绑定?手机)验证码|(?:codex|gpt|openai)\s*手机号(?!\s*已)|(?<![免无需不绑已])手机号\s*验证|一次性验证/i;
 
 // A mailbox bundled with an AI account is an accessory; a mailbox sold in order to
 // register one announces itself ("长效微软邮箱注册") and stays a mailbox offer.
-const MAILBOX_AS_ITEM = /(?:长效|注册专用|注册用|账密|自助)[^,，。]{0,8}邮箱|邮箱[^,，。]{0,6}(?:注册|账密|直登|成品|自助)/i;
+const MAILBOX_AS_ITEM = /(?:长效|注册专用|注册用|账密|自助)[^,，。]{0,8}邮箱|空邮箱|隐私邮箱|邮箱[^,，。]{0,6}(?:注册|账密|直登|成品|自助)/i;
 
 // Mentioning Plus is not selling Plus: "非plus" denies it, "可升级plus"/"开plus绑定专用"
 // describe what a mailbox can later be used for, and 子邮箱/隐私邮箱 name the mailbox itself.
@@ -51,6 +53,8 @@ const PLUS_NOT_SOLD = /非\s*plus|不是\s*(?:成品\s*)?plus|(?:可|支持|能)
 // then sets that plan's minimum price. None of these deliver the subscription itself.
 // Resource products are exempt: a mailbox or verification listing is its own product.
 const NOT_A_SUBSCRIPTION = /教程|橙皮书|破甲|破限|提链|返利|不含\s*(?:plus|账号|会员)/i;
+// "gmail free成品号（不含plus）" rules out the subscription, not the free account.
+const NOT_A_PRODUCT = /教程|橙皮书|破甲|破限|提链|返利|不含\s*账号/i;
 
 // Naming a plan is not selling it. "（类似于SuperGroK bot）" compares a Muse AI account
 // with Grok, and "免kyc可以开pro套餐" says what a free Claude account can be upgraded to.
@@ -58,8 +62,11 @@ const NOT_A_SUBSCRIPTION = /教程|橙皮书|破甲|破限|提链|返利|不含\
 const COMPARISON_PHRASE = /(?:类似于?|对标|媲美|平替|同款|堪比|替代)[^）)】\]，,。|｜]{0,30}/gi;
 const UPGRADE_PHRASE = /(?:可以|可|能|支持)\s*(?:开通|开|升级|升)\s*(?:pro|plus|max|team)(?:\s*(?:套餐|会员))?/gi;
 
+// "Claude注册 手机号接码（codex不要拍）" names Codex only to turn its buyers away.
+const TURNED_AWAY = /[（(【][^）)】]{0,12}(?:不要拍|勿拍|别拍|不支持)[^）)】]{0,8}[）)】]/g;
+
 function stripNonSaleMentions(text: string): string {
-  return text.replace(COMPARISON_PHRASE, " ").replace(UPGRADE_PHRASE, " ");
+  return text.replace(COMPARISON_PHRASE, " ").replace(UPGRADE_PHRASE, " ").replace(TURNED_AWAY, " ");
 }
 
 // A title that calls the goods a free or basic account sells the account, not the plan
@@ -69,14 +76,57 @@ const ACCOUNT_SIGNAL = /普号|普通号|普通账号|空号|白号|\bfree\b(?!\
 const PLAN_PURCHASE = /代[充冲]|直[充冲]|官[充冲]|充值(?!专用)|月卡|订阅/;
 const PLAN_ACCOUNT: Record<string, string> = {
   "chatgpt-plus": "chatgpt-account", "chatgpt-pro": "chatgpt-account", "chatgpt-pro-5x": "chatgpt-account",
-  "chatgpt-pro-20x": "chatgpt-account", "chatgpt-team": "chatgpt-account", "chatgpt-go": "chatgpt-account",
+  "chatgpt-pro-20x": "chatgpt-account", "chatgpt-pro-500": "chatgpt-account", "chatgpt-team": "chatgpt-account", "chatgpt-go": "chatgpt-account",
   "chatgpt-plus-eligibility": "chatgpt-account",
   "claude-pro": "claude-account", "claude-max-5x": "claude-account", "claude-max-20x": "claude-account",
-  "claude-team": "claude-account",
-  "gemini-pro": "gemini-account", "google-ai-ultra": "gemini-account", "google-ai-ultra-5x": "gemini-account",
+  "claude-team": "claude-account", "claude-team-premium": "claude-account",
+  "gemini-pro": "gemini-account", "google-ai-plus": "gemini-account", "google-ai-ultra": "gemini-account", "google-ai-ultra-5x": "gemini-account",
   "grok-plus": "grok-account", supergrok: "grok-account", "grok-super": "grok-account", "supergrok-heavy": "grok-account",
   "cursor-pro": "cursor-account", "kiro-pro": "kiro-account",
 };
+
+// OpenAI sells Pro at $100, $200 and $500 a month, and shops name the tier by its price
+// ("Pro200", "500刀", "$500") as often as by its multiple. The multiples moved when the
+// $500 tier arrived ("Pro 100｜10X｜原5X", "Pro 25x", "Pro 50x"), so both are read and a
+// bare "10x" names no tier. A listing naming two tiers ("x10/200刀 x25/500刀") sells both
+// and matches both rules, which reports the conflict instead of guessing.
+const USD_UNIT = "(?:刀|美元|美金|美刀|usd|\\$|💲)";
+const proTierPrice = (amount: number) => new RegExp(
+  `(?<![0-9.])${amount}\\s*${USD_UNIT}|\\$\\s*${amount}(?![0-9])|(?<![a-z])pro\\s*[-·]?\\s*${amount}(?![0-9%x])`, "i");
+// "20xPRO" runs the multiple into the plan word; "25x" must not read as "5x". On its own,
+// without a brand or the word Pro, a multiple counts only where it starts a word:
+// "Max20X" is Claude's.
+function multiple(n: string, standalone = false): RegExp {
+  return new RegExp(`${standalone ? "(?<![a-z0-9.])" : "(?<![0-9.])"}(?:${n})\\s*x(?:(?![a-z0-9])|(?=pro|cdk))`, "i");
+}
+const PRO_TIERS: ReadonlyArray<readonly [number, RegExp, RegExp]> = [
+  [100, proTierPrice(100), multiple("5")],
+  [200, proTierPrice(200), multiple("20")],
+  [500, proTierPrice(500), new RegExp(`${multiple("25|50").source}|(?<![a-z])pro\\s*max(?![a-z])`, "i")],
+];
+function proTiers(text: string): Set<number> {
+  return new Set(PRO_TIERS.filter(([, price, name]) => price.test(text) || name.test(text)).map(([tier]) => tier));
+}
+const sellsProTier = (tier: number) => (text: string) => proTiers(text).has(tier);
+const PRO_TIER_OF: Readonly<Record<string, number>> = { "chatgpt-pro-5x": 100, "chatgpt-pro-20x": 200, "chatgpt-pro-500": 500 };
+const OPENAI_NAMED = /chat\s*gpt|gpt|codex|openai/i;
+const PRO_WORD = /(?<![a-fh-wyz])pro(?:max)?(?![a-z])/i;
+
+// KYC and face checks are sold as a service on the buyer's own account. An account that
+// has already passed ("已过kyc的成品号", "免K") and a recharge that mentions the check are
+// still an account and a recharge.
+const KYC_SERVICE = /kyc|实名认证|人脸(?:认证|验证|识别)|真人(?:认证|验证)|persona|门户(?:认证|验证)/i;
+const KYC_NOT_SOLD = /(?:必须|需要?|须|要求)\s*(?:先|自行|自己)?\s*(?:过|完成|做)?\s*kyc|提取|成品|普号|账号|[代直官]充|充值|月卡|年卡|订阅(?!\s*kyc)|(?:已过?|已完成|已解决|已实名|免|带|含|无需)\s*k(?:yc)?(?![a-z])/i;
+
+// A card is named by its face value or its BIN ("0刀卡", "VISA $0卡4859", "5刀卡(5556卡头)");
+// "已过VISA验证" describes an account, not a card for sale.
+const VIRTUAL_CARD = /虚拟卡|虛擬卡|虚拟信用卡|[0-9零一]\s*(?:刀|美元|美金)\s*卡(?![密充付网券])|\$\s*[0-9]+\s*(?:试用)?卡|试用卡|卡头|visa\s*虚拟|master\s*card/i;
+
+// An account whose listing mentions how it logs in ("API接码登录") is still an account.
+const ACCOUNT_WORD = /账号|账户|成品号|老号|新号|白号|年号|月号|飞机号|电报号|精养|直登|协议号|统一密码|session|tdata/i;
+function accountNotCodeService(text: string): boolean {
+  return !VERIFICATION_SERVICE.test(text) || ACCOUNT_WORD.test(text);
+}
 
 // "附赠 SuperGrok" in a ChatGPT listing gives Grok away; it does not sell it.
 const GROK_BUNDLED = /(?:包含|含|附赠|赠送|送)[^。]{0,10}(?:super)?grok/i;
@@ -130,8 +180,10 @@ const productRules: ProductRule[] = [
   },
   {
     slug: "codex-credits",
-    include: [/\bcodex\b.*(?:额度|点数|credits?)/i],
-    exclude: [/接马|接码|绑定|手机号|邀请/i],
+    // "codex100额度" runs the amount into the name, and "G1000点数官方充值" drops the name.
+    include: [/(?<![a-z])codex(?![a-z]).*(?:额度|点数|credits?)/i, /(?<![a-z])g\s*\d+\s*点数/i],
+    // "codex12到24小时team相当于plus额度比plus多" compares allowances; it sells a Team seat.
+    exclude: [/接马|接码|绑定|手机号|邀请|相当于\s*plus|额度比/i],
   },
   // "Plus半价资格号（不是成品Plus!!!）" is an account that may buy Plus at half price, not
   // Plus. At ¥3–10 it set the Plus minimum for the whole site.
@@ -157,22 +209,34 @@ const productRules: ProductRule[] = [
     include: [/(?:chat\s*gpt|gpt|codex)[\s\S]{0,8}\bgo\b/i],
   },
   {
+    slug: "chatgpt-pro-500",
+    include: [OPENAI_NAMED],
+    require: [PRO_WORD],
+    test: sellsProTier(500),
+    exclude: [/教程|免费|free/i],
+  },
+  {
     slug: "chatgpt-pro-5x",
-    include: [/(?:chat\s*gpt|gpt).*?(?:pro[\s\S]{0,20}?5\s*x|5\s*x[\s\S]{0,20}?pro)/i],
+    include: [OPENAI_NAMED],
+    require: [PRO_WORD],
+    test: sellsProTier(100),
     exclude: [/教程|免费|free/i],
   },
   {
     slug: "chatgpt-pro-20x",
-    include: [/(?:chat\s*gpt|gpt).*?(?:pro[\s\S]{0,20}?20\s*x|20\s*x[\s\S]{0,20}?pro)/i],
+    include: [OPENAI_NAMED],
+    require: [PRO_WORD],
+    test: sellsProTier(200),
     exclude: [/教程|免费|free/i],
   },
   {
     slug: "chatgpt-pro",
     include: [
-      /\bchat\s*gpt\b.*\bpro(?:\b|(?=20x|5x))/i,
-      /\bgpt[-\s]*(?:5\s*x|20\s*x)?[-\s]*pro(?:\b|(?=20x|5x))/i,
+      /\bchat\s*gpt\b.*\bpro(?:\b|(?=\d))/i,
+      /\bgpt[-\s]*(?:\d+\s*x)?[-\s]*pro(?:\b|(?=\d))/i,
     ],
-    exclude: [/教程|免费|free|(?:5|20)\s*x/i],
+    exclude: [/教程|免费|free/i],
+    test: (text) => proTiers(text).size === 0,
   },
   {
     slug: "chatgpt-plus",
@@ -186,22 +250,44 @@ const productRules: ProductRule[] = [
     ],
     exclude: [/\b(?:pro|go|team|k12|free)\b|额度/i, VERIFICATION_SERVICE, PLUS_NOT_SOLD],
   },
+  // Sold to people whose own Claude account was asked to verify; ¥60–500 a time, and
+  // nothing like the plan whose name it carries.
+  {
+    slug: "resource-claude-kyc",
+    include: [/claude|anthropic/i],
+    require: [KYC_SERVICE],
+    exclude: [KYC_NOT_SOLD, /教程|提链|代提|代触发/],
+  },
+  // A Premium seat (6.25x) costs about four Standard seats (1.25x); one "Claude Team"
+  // product priced the dearer seat under the cheaper one's minimum.
+  {
+    slug: "claude-team-premium",
+    include: [/claude[\s\S]*(?:premium\s*(?:seat|席位)|高级席位|6\.25\s*x)|(?:高级席位|6\.25\s*x)[\s\S]*claude/i],
+  },
   {
     slug: "claude-team",
-    include: [/\bclaude\b[\s\S]*(?:\bteam\b|premium\s*seat|席位)/i],
+    include: [/\bclaude\b[\s\S]*(?:\bteam\b|席位)/i],
   },
   {
     slug: "claude-max-20x",
-    include: [/\bclaude\b.*(?:\bmax\s*)?\b20\s*x\b/i],
+    // "Max20x" runs the word into the multiple, leaving no boundary before the digits.
+    include: [/\bclaude\b.*(?:\bmax\s*|\b)20\s*x\b/i],
   },
   {
     slug: "claude-max-5x",
-    include: [/\bclaude\b.*(?:\bmax\s*)?\b5\s*x\b/i],
+    include: [/\bclaude\b.*(?:\bmax\s*|\b)5\s*x\b/i],
   },
   {
     slug: "claude-pro",
     include: [/\bclaude\b.*\bpro\b/i],
     exclude: [/\bmax\b/i],
+  },
+  // Google AI Plus ($4.99) is the tier below Pro, sold here as 6- and 12-month activation
+  // links for ¥6–100. Filed under Pro or as an unnamed Gemini account it undercut both.
+  {
+    slug: "google-ai-plus",
+    include: [/(?:gemini|google\s*(?:ai|one))[\s\S]{0,12}?plus(?![a-z])/i],
+    exclude: [/\bultra\b/i, /(?<![a-z])pro(?![a-z])/i],
   },
   // Ultra is sold in two tiers ("Google AI Ultra 5x【家庭组车位】" against the 20x plan);
   // one product would price the smaller under the larger's name.
@@ -294,21 +380,39 @@ const productRules: ProductRule[] = [
   // purchase wording, never for another vendor or an unrelated membership.
   {
     slug: "chatgpt-team",
-    include: [/(?:^|[^a-z])team(?:[^a-z]|$)/i],
-    require: [PURCHASE_CONTEXT],
+    // "【头车】10Xteam … 开踢" runs the multiple into the word and speaks of the car, not the seat.
+    include: [/(?:^|[^a-z])team(?:[^a-z]|$)/i, /(?<![a-z0-9])\d+\s*x\s*team(?:[^a-z]|$)[\s\S]*(?:头车|发车|开踢|口水车|长效车)|(?:头车|发车|开踢|口水车|长效车)[\s\S]*(?<![a-z0-9])\d+\s*x\s*team(?:[^a-z]|$)/i],
+    require: [/充值|代充|直充|成品|普号|空号|账号|月卡|年卡|季卡|周卡|质保|订阅|卡密|兑换|cdk|秒发|自动发货|车位|席位|拼车|轮转|开票|发票|反代|会员|限制|头车|发车|开踢|口水车|长效车/i],
     exclude: [VENDOR_OTHER, NON_AI_BRANDS, /microsoft|teams(?:[^a-z]|$)/i],
+  },
+  // A bare multiple still names its tier ("20X 月卡"); a bare price needs the word Pro.
+  {
+    slug: "chatgpt-pro-500",
+    include: [PRO_WORD, multiple("25|50", true)],
+    require: [PURCHASE_CONTEXT],
+    test: sellsProTier(500),
+    exclude: [VENDOR_OTHER, NON_AI_BRANDS, /(?:^|[^a-z])team(?:[^a-z]|$)|教程|免费|free/i],
   },
   {
     slug: "chatgpt-pro-20x",
-    include: [/pro[^a-z]{0,8}20\s*x|20\s*x[^a-z]{0,8}pro|(?:^|[^a-z])20\s*x(?:[^a-z]|$)/i],
+    include: [PRO_WORD, multiple("20", true)],
     require: [PURCHASE_CONTEXT],
+    test: sellsProTier(200),
     exclude: [VENDOR_OTHER, NON_AI_BRANDS, /(?:^|[^a-z])team(?:[^a-z]|$)|教程|免费|free/i],
   },
   {
     slug: "chatgpt-pro-5x",
-    include: [/pro[^a-z]{0,8}5\s*x|5\s*x[^a-z]{0,8}pro|(?:^|[^a-z])5\s*x(?:[^a-z]|$)/i],
+    include: [PRO_WORD, multiple("5", true)],
     require: [PURCHASE_CONTEXT],
-    exclude: [VENDOR_OTHER, NON_AI_BRANDS, /(?:^|[^a-z])team(?:[^a-z]|$)|20\s*x|教程|免费|free/i],
+    test: sellsProTier(100),
+    exclude: [VENDOR_OTHER, NON_AI_BRANDS, /(?:^|[^a-z])team(?:[^a-z]|$)|教程|免费|free/i],
+  },
+  // "G GO 官充 月卡", "埃及 Go 1个月｜自己号直充": the Go plan with the brand dropped.
+  {
+    slug: "chatgpt-go",
+    include: [/(?:^|[^a-z])go(?:[^a-z]|$)/i],
+    require: [PURCHASE_CONTEXT],
+    exclude: [VENDOR_OTHER, NON_AI_BRANDS, /(?:^|[^a-z])(?:pro|plus|team|k12)(?:[^a-z]|$)|教程|免费|free/i, VERIFICATION_SERVICE],
   },
   {
     slug: "chatgpt-plus",
@@ -326,26 +430,107 @@ const additionalRules: ProductRule[] = [
   // out of the plan rules, and these two give them a home instead of dropping them.
   { slug: 'resource-tutorial', include: [/教程|橙皮书|攻略/i], exclude: [NON_AI_BRANDS] },
   { slug: 'resource-tool', include: [/提链|破甲|破限|注册机|邀请(?:奖励|码|链接|好友|额度|服务)|自助邀请/i], exclude: [NON_AI_BRANDS] },
-  { slug: 'muse-ai', include: [/\bmuse\b/i] },
-  { slug: 'chatgpt-account', include: [/(?:chat\s*gpt|gpt).*(?:普号|普通号|成品老号|空号)/i, /g[-\s]*free.*(?:普号|codex)/i, /codex.*(?:成品|普号|空号)/i, /(?:chat\s*gpt|gpt)\s*free[\s\S]{0,4}账号/i] },
-  { slug: 'claude-account', include: [/claude.*(?:普号|普通账号|兑换号|空号)/i] },
+  // "Meta/Muse 接马" sells a verification code for ¥1, not the account.
+  { slug: 'muse-ai', include: [/\bmuse\b/i], exclude: [VERIFICATION_SERVICE, VIRTUAL_CARD] },
+  { slug: 'chatgpt-account', include: [/(?:chat\s*gpt|gpt).*(?:普号|普通号|普通账号|成品老号|空号)/i, /(?:chat\s*gpt|gpt|openai)\s*free[\s\S]{0,6}(?:成品)?号/i, /openai\s*(?:普通账号|普号|白号)/i, /openai[^|｜]{0,40}free\s*成品号/i, /openai\s*free[\s\S]{0,30}(?:账户|账号)/i, /g[-\s]*free.*(?:普号|codex)/i, /codex.*(?:成品|普号|空号)/i, /(?:chat\s*gpt|gpt)\s*free[\s\S]{0,4}账号/i] },
+  { slug: 'claude-account', include: [/claude.*(?:普号|普通账号|兑换号|空号)/i, /claude\s*free[\s\S]{0,4}(?:账号|成品号)|claude[\s\S]{0,4}成品账号[\s\S]{0,4}free/i] },
   { slug: 'gemini-account', include: [/gemini.*(?:账号|成品|账户)/i] },
   { slug: 'grok-account', include: [/grok.*(?:普号|体验号|普通账号)/i, /grok[\s\S]{0,6}\bfree\b/i, /grok[\s\S]{0,8}build/i] },
-  { slug: 'cursor-account', include: [/cursor.*(?:账号|成品|账户)/i] },
+  { slug: 'cursor-account', include: [/cursor.*(?:账号|成品|账户|白号)/i] },
   { slug: 'kiro-pro', include: [/kiro.*(?:pro|额度)/i] },
   { slug: 'kiro-account', include: [/kiro.*(?:普号|free|账号)/i] },
   { slug: 'suno-account', include: [/suno.*(?:账号|会员|pro|成品)/i] },
+  { slug: 'windsurf-account', include: [/windsurf/i] },
+  { slug: 'duolingo-super', include: [/多邻国|duolingo/i] },
   { slug: 'dreamina-account', include: [/(?:即梦|dreamina).*(?:账号|会员|成品|积分)/i] },
+  // Accounts for other platforms, sold by age and country. A code service for the same
+  // platform is a verification, unless the listing is plainly an account.
+  { slug: 'resource-telegram-account', include: [/telegram|电报|飞机号|纸飞机|(?<![a-z])tg(?![a-z])/i],
+    exclude: [/premium|会员|stars?(?![a-z])|星星|星币|拉人|拉群|群发|频道|粉丝|机器人|\bbot\b/i], test: accountNotCodeService },
+  { slug: 'resource-x-account', include: [/twitter|推特|(?<![a-z])x\s*(?:账号|老号|号(?!码))/i],
+    exclude: [/premium|蓝标|会员|粉丝|点赞|转发/i], test: accountNotCodeService },
+  { slug: 'resource-social-account',
+    include: [/instagram|(?<![a-z])ins(?![a-z])|threads|facebook|(?<![a-z])fb(?![a-z])|脸书|tik\s*tok|(?<![a-z])tk(?![a-z])|discord|reddit|linkedin|领英|whatsapp|snapchat|pinterest/i],
+    exclude: [/涨粉|刷粉|刷量|点赞|播放量|浏览量|评论/i], test: accountNotCodeService },
+  { slug: 'resource-virtual-card', include: [VIRTUAL_CARD], exclude: [NON_AI_BRANDS] },
   // Merchants write "Google个人邮箱"/"谷歌 邮箱"; allow a short filler before 邮箱.
   { slug: 'resource-gmail', include: [/(?:gmail|(?:谷歌|google)[^a-z]{0,4}邮箱)/i], exclude: [VERIFICATION_SERVICE] },
   { slug: 'resource-outlook', include: [/(?:outlook|hotmail|微软[^a-z]{0,4}邮箱)/i] },
   { slug: 'resource-icloud', include: [/icloud.*(?:邮箱|邮件)/i] },
-  { slug: 'resource-education-email', include: [/(?:教育邮箱|edu\s*邮箱)/i] },
+  { slug: 'resource-education-email', include: [/(?:教育邮箱|edu\s*邮箱)/i, /(?:大学|学院)[\s\S]{0,8}(?:学生|校友|冷门)?邮箱|(?:学生|校友)邮箱/i] },
   { slug: 'resource-apple-account', include: [/apple\s*id|苹果账号/i] },
   { slug: 'resource-openai-verification', include: [/(?:openai|chat\s*gpt|codex|gpt)/i], require: [VERIFICATION_SERVICE] },
   { slug: 'resource-google-verification', include: [/(?:google|gmail|gemini|谷歌|youtube|油管)/i], require: [VERIFICATION_SERVICE] },
+  { slug: 'resource-claude-verification', include: [/claude|anthropic/i], require: [VERIFICATION_SERVICE] },
+  { slug: 'resource-cursor-verification', include: [/cursor/i], require: [VERIFICATION_SERVICE] },
+  { slug: 'resource-meta-verification', include: [/(?<![a-z])meta(?![a-z])|\bmuse\b/i], require: [VERIFICATION_SERVICE] },
+  { slug: 'resource-instagram-verification', include: [/instagram|(?<![a-z])ins(?![a-z])|threads/i], require: [VERIFICATION_SERVICE], exclude: [ACCOUNT_WORD] },
+  { slug: 'resource-paypal-verification', include: [/paypal|贝宝/i], require: [VERIFICATION_SERVICE] },
   { slug: 'resource-telegram-premium', include: [/(?:telegram|电报|tg).*(?:premium|会员)/i] },
+  { slug: 'resource-gift-card', include: [/礼品卡|gift\s*card|itunes/i], exclude: [NON_AI_BRANDS] },
+  { slug: 'resource-identity-verification', include: [KYC_SERVICE], exclude: [KYC_NOT_SOLD, /教程|提链|代提|代触发/] },
 ];
+
+// Shelves for what no rule above names. They apply only when nothing else matched, so a
+// broad word such as 邮箱 or 接码 can never outvote or contradict a specific product.
+const OTHER_AI_GOODS = /midjourney|(?<![a-z])mj(?![a-z])|lovable|manus|github|copilot|capcut|jetbrains|google\s*voice|(?<![a-z])gv(?![a-z])|antigravity|反重力|augment|(?<![a-z])trae(?![a-z])|qoder|codebuddy|(?<![a-z])warp(?![a-z])|replit|genspark|flowith|elevenlabs|heygen|(?<![a-z])pika(?![a-z])|seedance|海螺|hailuo|(?<![a-z])vidu(?![a-z])|pixverse|devin|vercel|(?:静态|住宅|代理|动态|原生)\s*ip|socks5?|(?<![a-z])vps(?![a-z])|服务器/i;
+const fallbackRules: ProductRule[] = [
+  // "【需要自己接马】Plus稳定成品号" is an account that still needs a number, not the number.
+  { slug: 'resource-phone-verification', include: [VERIFICATION_SERVICE],
+    exclude: [NON_AI_BRANDS, /(?:需要?自己|自行|未|免|已|不用|无需)\s*接\s*(?:马|码|ma)|成品|(?<![a-z])(?:plus|free|pro)(?![a-z])|账号|\.zip|对比|神器|教程/i] },
+  { slug: 'resource-other', include: [OTHER_AI_GOODS], exclude: [NON_AI_BRANDS, /(?<![a-z])free(?![a-z])|普号|未接/i] },
+  // A mailbox, not an account that happens to say which mailbox it was registered on.
+  { slug: 'resource-email', include: [/邮箱|(?<![a-z])e?-?mail(?![a-z])/i], exclude: [NON_AI_BRANDS],
+    test: (text) => /邮箱\s*可注册/.test(text) || !/gpt|gqt|openai|codex|claude|gemini|grok|cursor|kiro|team|free|plus|(?<![a-z])pro(?![a-z])|k12|普号|普通账号|成品|白号|已注册|额度|卡密|账号池|注册[机鸡]|接马|接码|人机|(?:谷歌|google)\s*账[户号]|(?<![a-z])车/i.test(text) },
+];
+
+const MAIL_SHELVES = ['resource-gmail', 'resource-outlook', 'resource-icloud', 'resource-education-email'];
+
+// A specific product that a broader rule also describes is not in conflict with it:
+// every Ultra 5x listing says "Ultra", and every half-price eligibility account says
+// "Plus 账号". Counting those as conflicts hid all 162 fresh Ultra 5x offers.
+const REFINES: Readonly<Record<string, readonly string[]>> = {
+  "google-ai-ultra-5x": ["google-ai-ultra"],
+  "chatgpt-plus-eligibility": ["chatgpt-plus"],
+  "resource-claude-kyc": ["resource-identity-verification"],
+  "claude-team-premium": ["claude-team"],
+  "windsurf-account": MAIL_SHELVES,
+  // "OpenAI Free白号｜Gmail邮箱注册" is the account; the mailbox is what it was registered with.
+  "chatgpt-account": MAIL_SHELVES, "claude-account": MAIL_SHELVES, "grok-account": MAIL_SHELVES,
+  "gemini-account": MAIL_SHELVES, "cursor-account": MAIL_SHELVES,
+  "resource-telegram-account": MAIL_SHELVES, "resource-x-account": MAIL_SHELVES, "resource-social-account": MAIL_SHELVES,
+};
+
+// Shelves that count only when they are what the listing sells. Beside another product
+// they are a mention ("礼品卡渠道", "Facebook 运营教程", "支持 Muse 的 0 刀卡"), and reporting
+// a conflict would hide offers that were comparable before these shelves existed.
+const MENTION_ONLY = new Set([
+  'resource-telegram-account', 'resource-x-account', 'resource-social-account', 'resource-virtual-card',
+  'resource-gift-card', 'resource-identity-verification', 'resource-claude-verification',
+  'resource-cursor-verification', 'resource-meta-verification', 'resource-instagram-verification',
+  'resource-paypal-verification', 'windsurf-account', 'duolingo-super',
+]);
+
+const VERIFICATION_TARGETS = new Set([
+  'resource-openai-verification', 'resource-google-verification', 'resource-claude-verification',
+  'resource-cursor-verification', 'resource-meta-verification', 'resource-instagram-verification',
+  'resource-paypal-verification',
+]);
+
+/** Peripheral goods are products in their own right; plan-only guards do not apply to them. */
+const isPeripheral = (slug: string) => slug.startsWith("resource-");
+
+// Shelves this catalogue carries because shops sell them beside AI plans, not because
+// they are AI goods. A shop selling nothing else is not an AI shop.
+const NOT_AI_GOODS = new Set([
+  'resource-telegram-account', 'resource-x-account', 'resource-social-account',
+  'resource-virtual-card', 'resource-gift-card', 'resource-email', 'resource-phone-verification',
+  'resource-instagram-verification', 'resource-paypal-verification', 'resource-identity-verification',
+  'resource-other', 'duolingo-super',
+]);
+export function isAiRelevantProduct(slug: string | null): boolean {
+  return slug !== null && !NOT_AI_GOODS.has(slug);
+}
 
 const modeRules: Array<{ mode: OfferMode; patterns: RegExp[] }> = [
   // This market writes 充 as 冲 about as often, and "官方充值" is its commonest
@@ -381,6 +566,13 @@ function normalizeBrandAliases(text: string): string {
     .replace(/\bg(?:[-—_.·/\s]*r[-—_.·/\s]*o[-—_.·/\s]*k)(?![a-z])/gi, "grok")
     .replace(/\bgr[o0]{1,2}k\b|\bg2ok\b|\bgork\b|\bgok\b/gi, "grok")
     .replace(/\bgro(?![a-z])/gi, "grok")
+    // "Xai Super CDK 100$" and "xAi grk Premium" name the vendor instead of the model.
+    .replace(/\bgrk\b|\bx\s*ai\b/gi, "grok")
+    // "G🕊rok" hides the name behind one symbol.
+    .replace(/\bg[^\sa-z0-9\u4e00-\u9fff]{1,2}rok\b/giu, "grok")
+    .replace(/\bgp\s*[-—–]{1,3}\s*t\b/gi, "gpt")
+    // "Gp25x", "GP 25x Pro": the bare initials before a Pro multiple.
+    .replace(/\bgp(?=\s*\d+\s*x)/gi, "gpt ")
     .replace(/[×✖╳]/g, "x")
     .replace(/\bg\s*[-.+*\u00b7\u30fb]\s*p\s*[-.+*\u00b7\u30fb]?\s*t\b/gi, "gpt")
     .replace(/\bgp\s*\*/gi, "gpt ")
@@ -422,7 +614,13 @@ function normalizedTitleText(offer: RawOfferInput): string {
     .trim()));
 }
 
-function matchProduct(text: string): {
+const MAILBOX_SLUGS = new Set(['resource-gmail','resource-outlook','resource-icloud','resource-education-email','resource-email']);
+// Mail bundled with an AI account is not a separate mailbox offer.
+function mailboxIsAccessory(text: string): boolean {
+  return /chat\s*gpt|openai|codex|claude|gemini|grok/i.test(text) && !MAILBOX_AS_ITEM.test(text);
+}
+
+function matchProduct(text: string, fallbackOnly = false): {
   slug: string | null;
   matchedRules: string[];
   conflicts: string[];
@@ -433,16 +631,19 @@ function matchProduct(text: string): {
     rule.include.some((pattern) => pattern.test(text)) &&
     (rule.require?.every((pattern) => pattern.test(text)) ?? true) &&
     !rule.exclude?.some((pattern) => pattern.test(text)) &&
-    (rule.slug.startsWith("resource-") || !NOT_A_SUBSCRIPTION.test(text)) &&
-    (rule.slug.startsWith("resource-") || !OTHER_ASSISTANTS.test(text));
-  let matches = productRules.filter(eligible);
+    (rule.test?.(text) ?? true) &&
+    (isPeripheral(rule.slug) || !(rule.slug.endsWith("-account") ? NOT_A_PRODUCT : NOT_A_SUBSCRIPTION).test(text)) &&
+    (isPeripheral(rule.slug) || !OTHER_ASSISTANTS.test(text));
+  let matches = fallbackOnly ? [] : productRules.filter(eligible);
 
-  if (!matches.length) matches = additionalRules.filter(rule => {
-    // Mail bundled with an AI account is not a separate mailbox offer.
-    if (['resource-gmail','resource-outlook','resource-icloud','resource-education-email'].includes(rule.slug)
-      && /chat\s*gpt|codex|claude|gemini|grok/i.test(text) && !MAILBOX_AS_ITEM.test(text)) return false;
+  if (!matches.length && !fallbackOnly) matches = additionalRules.filter(rule => {
+    if (MAILBOX_SLUGS.has(rule.slug) && mailboxIsAccessory(text)) return false;
     return eligible(rule);
   });
+  if (fallbackOnly) {
+    const fallback = fallbackRules.find(rule => !(MAILBOX_SLUGS.has(rule.slug) && mailboxIsAccessory(text)) && eligible(rule));
+    matches = fallback ? [fallback] : [];
+  }
   if (matches.length === 0) {
     return { slug: null, matchedRules: [], conflicts: [] };
   }
@@ -452,10 +653,23 @@ function matchProduct(text: string): {
     return { slug: null, matchedRules: [], conflicts: [] };
   }
 
-  // Two rules naming the same plan agree; only a different plan is a conflict.
+  // Two rules naming the same plan agree; only a different plan is a conflict, and a
+  // broader rule the first one refines is not a different plan.
+  const refined = REFINES[first.slug] ?? [];
   const otherSlugs = [...new Set(matches.map((match) => match.slug))].filter(
-    (slug) => slug !== first.slug,
+    (slug) => slug !== first.slug && !refined.includes(slug)
+      && (VERIFICATION_TARGETS.has(first.slug) || !MENTION_ONLY.has(slug)),
   );
+  // "OpenAI / Claude 通用接码" serves several platforms: that is the general shelf, not a
+  // contradiction between two specific ones.
+  if (VERIFICATION_TARGETS.has(first.slug) && otherSlugs.some((slug) => VERIFICATION_TARGETS.has(slug))) {
+    const rest = otherSlugs.filter((slug) => !VERIFICATION_TARGETS.has(slug));
+    return {
+      slug: 'resource-phone-verification',
+      matchedRules: ['product:resource-phone-verification'],
+      conflicts: rest.map((slug) => `also_matches:${slug}`),
+    };
+  }
   return {
     slug: first.slug,
     matchedRules: [`product:${first.slug}`],
@@ -648,6 +862,11 @@ function brandPermits(slug: string, brands: string[]): boolean {
   return !(vendor in TITLE_VENDORS) || brands.length === 0 || brands.includes(vendor);
 }
 
+// An account's age ("注册满6个月"), a card's validity and a download link's lifetime are
+// not subscription periods.
+const NO_TERM_SLUGS = new Set(['resource-gmail','resource-outlook','resource-icloud','resource-education-email','resource-apple-account','resource-tutorial','resource-tool',
+  'resource-email','resource-telegram-account','resource-x-account','resource-social-account','resource-virtual-card','resource-gift-card','resource-other']);
+
 export function classifyOffer(offer: RawOfferInput): ClassificationResult {
   const text = normalizedText(offer);
   // A title that names its own plan outranks the category: shops file a Plus listing
@@ -662,7 +881,7 @@ export function classifyOffer(offer: RawOfferInput): ClassificationResult {
   // Dreamina account on a Grok shelf is not a Grok plan.
   const namedVendors = namedBrands(titleText);
   const categoryVendor = fromCategory?.slug ? productVendor(fromCategory.slug) : null;
-  const matched = !fromCategory ? titleMatch
+  let matched = !fromCategory ? titleMatch
     : titleMatch.slug && fromCategory.slug && productVendor(titleMatch.slug) !== categoryVendor
       ? titleMatch
       // A title naming only Grok (or Office) on a ChatGPT shelf is not ChatGPT, even
@@ -670,15 +889,27 @@ export function classifyOffer(offer: RawOfferInput): ClassificationResult {
       : namedVendors.length > 0 && categoryVendor && categoryVendor in TITLE_VENDORS && !namedVendors.includes(categoryVendor)
         ? { slug: null, matchedRules: [], conflicts: [] }
         : fromCategory;
-  const accountSlug = matched.slug ? PLAN_ACCOUNT[matched.slug] : undefined;
+  // A shelf may list every tier ("G Pro5X 20X代充值") where the title names one ("菲区PRO20X").
+  const titleTiers = proTiers(titleText);
+  if (matched.slug && matched.slug in PRO_TIER_OF && titleTiers.size === 1
+    && matched.conflicts.some((conflict) => conflict.slice("also_matches:".length) in PRO_TIER_OF)) {
+    const slug = Object.keys(PRO_TIER_OF).find((key) => PRO_TIER_OF[key] === [...titleTiers][0])!;
+    matched = { slug, matchedRules: [`product:${slug}`],
+      conflicts: matched.conflicts.filter((conflict) => !(conflict.slice("also_matches:".length) in PRO_TIER_OF)) };
+  }
+  // The general shelves come last: only when neither the title nor the category names a
+  // product, so they can never outrank what a category already says.
+  const named = matched.slug ? matched : [titleText, normalizedProductText(offer)]
+    .map((candidate) => matchProduct(candidate, true)).find((candidate) => candidate.slug) ?? matched;
+  const accountSlug = named.slug ? PLAN_ACCOUNT[named.slug] : undefined;
   const product = accountSlug && ACCOUNT_SIGNAL.test(titleText) && !PLAN_PURCHASE.test(titleText)
-    ? { ...matched, slug: accountSlug, matchedRules: [`product:${accountSlug}`] }
-    : matched;
+    ? { ...named, slug: accountSlug, matchedRules: [`product:${accountSlug}`] }
+    : named;
   const mode = matchOfferMode(deliveryText(offer, text));
   const conflictingSignals = [...product.conflicts, ...mode.conflicts];
   const matchedRules = [...product.matchedRules, ...mode.matchedRules];
   const attributes = extractAttributes(text, mode.mode);
-  if (product.slug && ['resource-gmail','resource-outlook','resource-icloud','resource-education-email','resource-apple-account','resource-tutorial','resource-tool'].includes(product.slug)) {
+  if (product.slug && NO_TERM_SLUGS.has(product.slug)) {
     // Mailbox registration age and download-link validity are not subscription periods.
     delete attributes.durationDays;
   }

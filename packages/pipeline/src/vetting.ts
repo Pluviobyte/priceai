@@ -1,6 +1,6 @@
 import { promoteApprovedTrial } from './trial-promotion.js';
 import { and, desc, eq, inArray, isNotNull, lt, ne, or, sql } from "drizzle-orm";
-import { classifyOffer } from "@price-radar/classifier";
+import { classifyOffer, isAiRelevantProduct } from "@price-radar/classifier";
 import { PlatformDeferredError, platformRetryAt, mentionsWafChallenge, type CollectorRegistry } from "@price-radar/collector-sdk";
 import {
   auditLogs,
@@ -138,9 +138,12 @@ export function buildSourceQualityProfile(items: readonly RawOfferInput[], conte
     const classification = classifyOffer(item);
     const slug = classification.canonicalProductSlug;
     if (slug) {
-      aiRelevantCount += 1;
+      // Telegram accounts, gift cards and the like have a shelf, but a shop selling only
+      // those is not an AI shop: they must not get it approved, or keep it healthy.
+      const aiRelevant = isAiRelevantProduct(slug);
+      if (aiRelevant) aiRelevantCount += 1;
       products[slug] = (products[slug] ?? 0) + 1;
-      if (classification.confidence >= 0.7) aiConfidentCount += 1;
+      if (aiRelevant && classification.confidence >= 0.7) aiConfidentCount += 1;
       const comparable = context.comparables.get(slug);
       const price = Number(item.price);
       if (comparable && comparable.length >= 5 && Number.isFinite(price) && price > 0 && item.currency === "CNY") {

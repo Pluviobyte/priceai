@@ -24,6 +24,8 @@ export const OFFICIAL_SUBSCRIPTION_PLAN_CATALOG: readonly OfficialSubscriptionPl
   { vendor: "openai", planCode: "chatgpt-plus-monthly", displayName: "ChatGPT Plus", billingPeriod: "month", officialUrl: "https://help.openai.com/en/articles/6950777-what-is-chatgpt-plus" },
   { vendor: "openai", planCode: "chatgpt-pro-5x-monthly", displayName: "ChatGPT Pro 5x", billingPeriod: "month", officialUrl: "https://help.openai.com/en/articles/9793128-what-is-chatgpt-pro" },
   { vendor: "openai", planCode: "chatgpt-pro-20x-monthly", displayName: "ChatGPT Pro 20x", billingPeriod: "month", officialUrl: "https://help.openai.com/en/articles/9793128-what-is-chatgpt-pro" },
+  // OpenAI's own name for the $500 plan; the checkout config calls it "promax".
+  { vendor: "openai", planCode: "chatgpt-pro-500-monthly", displayName: "ChatGPT Pro 500", billingPeriod: "month", officialUrl: "https://help.openai.com/en/articles/9793128-what-is-chatgpt-pro" },
   { vendor: "anthropic", planCode: "claude-pro-monthly", displayName: "Claude Pro", billingPeriod: "month", officialUrl: "https://support.claude.com/en/articles/11049762-choosing-a-claude-ai-plan" },
   { vendor: "anthropic", planCode: "claude-pro-annual", displayName: "Claude Pro Annual", billingPeriod: "year", officialUrl: "https://support.claude.com/en/articles/11049762-choosing-a-claude-ai-plan" },
   { vendor: "anthropic", planCode: "claude-max-5x-monthly", displayName: "Claude Max 5x", billingPeriod: "month", officialUrl: "https://support.claude.com/en/articles/11049762-choosing-a-claude-ai-plan" },

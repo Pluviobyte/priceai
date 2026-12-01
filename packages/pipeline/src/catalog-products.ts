@@ -30,6 +30,12 @@ const PRODUCTS = [
 const ADDITIONAL_PRODUCTS = [
   ['OpenAI','chatgpt-pro-5x','ChatGPT Pro 5x','chatgpt','subscription'],
   ['OpenAI','chatgpt-pro-20x','ChatGPT Pro 20x','chatgpt','subscription'],
+  // The $500 plan. Shops call it 25x, 50x or Pro Max, so the price names it.
+  ['OpenAI','chatgpt-pro-500','ChatGPT Pro 500 刀档','chatgpt','subscription'],
+  ['Google','google-ai-plus','Google AI Plus','gemini','subscription'],
+  ['Anthropic','claude-team-premium','Claude Team Premium 席位','claude','subscription'],
+  // Passing Anthropic's identity check is sold as a service, at ¥150–500 a time.
+  ['Anthropic','resource-claude-kyc','Claude KYC 认证','claude','tool'],
   ['Google','gemini-account','Gemini 账号（套餐待确认）','gemini','account'],
   ['OpenAI','chatgpt-account','ChatGPT 普通账号','chatgpt','account'],
   // An account that may buy Plus at half price. Sold for ¥3–10, it is not Plus.
@@ -58,9 +64,18 @@ const ADDITIONAL_PRODUCTS = [
   ['Microsoft','resource-outlook','Outlook / Hotmail 邮箱','mail','email'],
   ['Apple','resource-icloud','iCloud 邮箱','mail','email'],
   ['Education','resource-education-email','教育邮箱','mail','email'],
+  ['Mail','resource-email','其他邮箱','mail','email'],
   ['Apple','resource-apple-account','Apple ID / 苹果账号','other','account'],
   ['OpenAI','resource-openai-verification','OpenAI / ChatGPT 验证服务','verification','phone'],
   ['Google','resource-google-verification','Google / Gemini 验证服务','verification','phone'],
+  ['Anthropic','resource-claude-verification','Claude / Anthropic 接码','verification','phone'],
+  ['Anysphere','resource-cursor-verification','Cursor 接码','verification','phone'],
+  ['Meta','resource-meta-verification','Meta / Muse 接码','verification','phone'],
+  ['Meta','resource-instagram-verification','Instagram / Threads 接码','verification','phone'],
+  ['PayPal','resource-paypal-verification','PayPal 接码','verification','phone'],
+  // A number sold for no platform in particular, or for several at once.
+  ['Verification','resource-phone-verification','通用接码','verification','phone'],
+  ['Verification','resource-identity-verification','真人 / KYC 验证','verification','tool'],
   ['Telegram','resource-telegram-premium','Telegram Premium','other','subscription'],
   // Shops sell guides and helper tools alongside subscriptions. They are real goods,
   // so they get their own entries instead of being dropped from the catalog.
@@ -69,6 +84,16 @@ const ADDITIONAL_PRODUCTS = [
   // A relay's prepaid balance names every model it proxies; it is none of their plans.
   ['Relay','api-transit-credit','API 中转额度 / 卡密','other','api'],
   ['Meta','muse-ai','Muse AI 账号','other','account'],
+  // Goods the same shops sell beside AI plans. They are listed so a shopper finds them,
+  // and they never count towards a shop being an AI shop (see isAiRelevantProduct).
+  ['Codeium','windsurf-account','Windsurf 账号','other','account'],
+  ['Duolingo','duolingo-super','多邻国 Super 会员','other','subscription'],
+  ['Telegram','resource-telegram-account','Telegram 账号','other','account'],
+  ['X','resource-x-account','X / 推特账号','other','account'],
+  ['Social','resource-social-account','社媒账号','other','account'],
+  ['Card','resource-virtual-card','虚拟卡','other','tool'],
+  ['Card','resource-gift-card','礼品卡','other','tool'],
+  ['Other','resource-other','其他商品','other','tool'],
 ] as const;
 
 export async function seedCanonicalProducts(db: Database): Promise<number> {

@@ -93,3 +93,22 @@ test("business unavailability and aborted probes are not missing adapters",()=>{
  for(const message of ['This operation was aborted','The operation was aborted','shop_api_http_503'])assert.equal(transientProbeFailure(message),true);
  assert.equal(transientProbeFailure('shop_api_http_404'),false);
 });
+
+test("goods sold beside AI plans have a shelf but do not make a shop an AI shop", () => {
+  // Production titles. Each is listed, and none says the shop sells AI services.
+  const sideline = [
+    item("TG账号(Telegram账号,飞机号,电报号)|美国|精品", "9.9"),
+    item("Instagram账号 - 手动发布美国5 个帖子", "31.72"),
+    item("VISA 0刀虚拟卡", "8.42"),
+    item("苹果礼品卡iTunes Gift Card-500里拉", "107"),
+    item("多邻国Super会员｜个人版 ｜月卡兑换｜稳定不掉线（质保24小时）", "1.1"),
+  ];
+  const profile = buildSourceQualityProfile(sideline, { comparables: new Map(), otherCatalogs: [] });
+  assert.equal(profile.aiRelevantCount, 0);
+  assert.equal(profile.aiConfidentCount, 0);
+  assert.equal(Object.keys(profile.products).length, 5, "every one of them still lands on a product");
+  // Beside real AI goods they neither add to nor take away from the count.
+  const mixed = buildSourceQualityProfile([...sideline, item("ChatGPT Plus 一个月 代充", "23"), item("Claude kyc认证 高质量 美区｜不过不收费", "520")],
+    { comparables: new Map(), otherCatalogs: [] });
+  assert.equal(mixed.aiRelevantCount, 2);
+});

@@ -180,6 +180,8 @@ test("maps the OpenAI checkout config to catalog plans with tax and rollout evid
     plus: { month: { amount: 1999, tax: "inclusive", psp_override: { amount: 1694.07, tax: "exclusive" } }, year: { amount: 1665.83, tax: "inclusive" } },
     prolite: { month: { amount: 10699, tax: "inclusive" } },
     pro: { month: { amount: 19900, tax: "inclusive" } },
+    promax: { month: { amount: 49900, tax: "inclusive" } },
+    family_basic_promax: { month: { amount: 49900, tax: "inclusive" } }, sci_plus: { month: { amount: 1999, tax: "inclusive" } },
     business: { month: { amount: 2250, tax: "exclusive" }, year: { amount: 1800, tax: "exclusive" } },
     symbol_code: "INR", tax_type: "gst", tax_percent: 18, promos: { plus_intro_offer_3m: { enabled: true } }, mystery_plan: { month: { amount: 1 } },
   } });
@@ -192,6 +194,7 @@ test("maps the OpenAI checkout config to catalog plans with tax and rollout evid
   assert.equal(parsed.rolloutGate, null);
   assert.deepEqual(parsed.prices.map((price) => [price.planCode, price.amount, price.tax]), [
     ["chatgpt-go-monthly", 399, "inclusive"], ["chatgpt-plus-monthly", 1999, "inclusive"], ["chatgpt-pro-5x-monthly", 10699, "inclusive"], ["chatgpt-pro-20x-monthly", 19900, "inclusive"],
+    ["chatgpt-pro-500-monthly", 49900, "inclusive"],
   ]);
   assert.deepEqual(parsed.prices[1]?.pspOverride, { amount: 1694.07, tax: "exclusive" });
   assert.deepEqual(parsed.plusAnnualMonthlyEquivalent, { amount: 1665.83, tax: "inclusive" });

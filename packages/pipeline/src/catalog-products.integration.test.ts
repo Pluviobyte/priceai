@@ -39,7 +39,7 @@ test('seeding names the catalogue, and a rename reaches rows that already exist'
       const seen = rows.rows.map(row => String(row.category));
       assert.deepEqual(seen.filter(c => !known.includes(c)), [], 'no product carries a category the page cannot show');
       const mail = await db.execute(sql`select count(*)::int n from canonical_products where category='mail'`);
-      assert.equal(Number(mail.rows[0]?.n), 4, 'the four mailboxes are on the mail shelf, not swept into 其他');
+      assert.equal(Number(mail.rows[0]?.n), 5, 'the five mailbox shelves are on the mail shelf, not swept into 其他');
 
       // A product from the main list, which is seeded insert-only for its billing fields.
       // Its category must still be written, or the fourteen oldest products would sit on

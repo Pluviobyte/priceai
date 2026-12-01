@@ -115,8 +115,14 @@ const ECB_REFERENCE_CURRENCIES = new Set([
 
 const CANONICAL_SLUG_BY_PLAN: Readonly<Record<string, string>> = {
   "openai:chatgpt-plus-monthly": "chatgpt-plus",
-  "openai:chatgpt-pro-5x-monthly": "chatgpt-pro",
-  "openai:chatgpt-pro-20x-monthly": "chatgpt-pro",
+  "openai:chatgpt-go-monthly": "chatgpt-go",
+  "openai:chatgpt-pro-5x-monthly": "chatgpt-pro-5x",
+  "openai:chatgpt-pro-20x-monthly": "chatgpt-pro-20x",
+  "openai:chatgpt-pro-500-monthly": "chatgpt-pro-500",
+  "google:google-ai-plus-monthly": "google-ai-plus",
+  "google:google-ai-pro-monthly": "gemini-pro",
+  "google:google-ai-ultra-5x-monthly": "google-ai-ultra-5x",
+  "google:google-ai-ultra-monthly": "google-ai-ultra",
   "anthropic:claude-pro-monthly": "claude-pro",
   "anthropic:claude-max-5x-monthly": "claude-max-5x",
   "anthropic:claude-max-20x-monthly": "claude-max-20x",

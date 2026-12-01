@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { classifyOffer } from './index.js';
+import { classifyOffer, isAiRelevantProduct } from './index.js';
 const base = {sourceItemId:'test',price:'99',rawPriceText:'99',currency:'CNY',stockState:'in_stock',productUrl:'https://example.com/item/1',capturedAt:new Date().toISOString(),rawPayloadHash:'1234567890abcdef'} as const;
 const classify = (rawTitle: string) => classifyOffer({...base,rawTitle});
 test('real merchant spelling variants retain explicit plan identity', () => {
@@ -367,7 +367,7 @@ test('a listing that names another vendor or another kind of goods leaves the sh
     ['耀耀中转站 5USD 【永不过期】0.1不降智6a，claude，codex plus/pro大模型API卡密', 'GPT全模型', 'api-transit-credit'],
     ['Codex 好友邀请奖励｜额度增加｜卡密自助邀请', 'Codex 额度', 'resource-tool'],
     ['Dreamina Basic 海外即梦｜成品账号7天（900-1200积分）质保1天-替代gro可用', 'gro 直充/super/free x会员直充', 'dreamina-account'],
-    ['Claude Premium Seat | 125USD | 31天质保 | 官方订阅', 'Claude 5X 成品', 'claude-team'],
+    ['Claude Premium Seat | 125USD | 31天质保 | 官方订阅', 'Claude 5X 成品', 'claude-team-premium'],
   ];
   for (const [rawTitle, rawCategory, slug] of cases) {
     assert.equal(classifyOffer({ ...base, rawTitle, rawCategory }).canonicalProductSlug, slug, rawTitle);
@@ -425,7 +425,7 @@ test('a plan word shared across vendors never files one brand under another', ()
     assert.ok(!slug?.startsWith('chatgpt'), `${title} -> ${slug}`);
   }
   // A Gemini listing may only land on a Google product.
-  assert.equal(classify('Gemini plus 12个月激活链接（非成品号，请绑卡后再下单）24小时内质保').canonicalProductSlug, 'gemini-account');
+  assert.equal(classify('Gemini plus 12个月激活链接（非成品号，请绑卡后再下单）24小时内质保').canonicalProductSlug, 'google-ai-plus');
   // Brandless plan words, and listings that name their own vendor, still resolve.
   assert.equal(classify('Plus 成品号 未接🐴 11.27号新产 IC邮箱 账密2FA格式（gopay渠道）质保一小时').canonicalProductSlug, 'chatgpt-plus');
   assert.equal(classify('GP·T Plus 谷歌渠道的Plus独享成品号（30天）丨质保30天订阅').canonicalProductSlug, 'chatgpt-plus');
@@ -460,4 +460,117 @@ test('a spaced or dotted Grok is still Grok when the listing also names Cursor',
   ] as const) assert.equal(classifyOffer({ ...base, rawTitle, rawCategory }).canonicalProductSlug, slug, rawTitle);
   // A Cursor plan on a Grok shelf names only Cursor, so it is not Grok.
   assert.equal(classifyOffer({ ...base, rawTitle: 'cursor ultra 200刀官充保订阅', rawCategory: 'Grok Heavy/Ultra充值' }).canonicalProductSlug, null);
+});
+
+test('ChatGPT Pro is three plans, told apart by the price or the multiple the listing states', () => {
+  // Production titles. $100 is sold as 5x or 10x, $200 as 20x, $500 as 25x, 50x or Pro Max.
+  const cases: Array<[string, string]> = [
+    ['Codex Pro 100（10X）月卡官方直充 【质保30天】【卡付24小时充值】', 'chatgpt-pro-5x'],
+    ['【正规代充】Codex Pro100', 'chatgpt-pro-5x'],
+    ['Pro5xCDK 官方正规充值', 'chatgpt-pro-5x'],
+    ['OpenAI Pro200刀正价充值【菲律宾渠道】【支持充值，升级和提前续费】【质保一个月】【可开票】', 'chatgpt-pro-20x'],
+    ['Gpro20x拼车 月卡', 'chatgpt-pro-20x'],
+    ['【官方充值】ChatGPT PRO 25X(500美金套餐）- 卡充埃及渠道-（质保订阅）', 'chatgpt-pro-500'],
+    ['【智利】卡充Codex Pro 25x CDK 官网正规充值', 'chatgpt-pro-500'],
+    ['G codex 50X 500刀成品号（质保三十天订阅）', 'chatgpt-pro-500'],
+    ['【美区iOS】 GP 25x Pro 500刀CDK 官网正规充值，可以覆盖，可开发票', 'chatgpt-pro-500'],
+    ['Pro500 MAX 25X=50X 500$ 官方充值一个月(质保一个月) 24小时全自动充值', 'chatgpt-pro-500'],
+  ];
+  for (const [title, slug] of cases) {
+    const result = classify(title);
+    assert.equal(result.canonicalProductSlug, slug, title);
+    assert.equal(result.confidence, 0.9, title);
+  }
+  // "25x" is not "5x", and Claude's "Max20X" is not an OpenAI tier.
+  assert.equal(classify('Codex Pro 25x 月卡 官方直充').canonicalProductSlug, 'chatgpt-pro-500');
+  assert.equal(classify('Claude Max20X 官方充值 质保订阅').canonicalProductSlug, 'claude-max-20x');
+  // "一卡一绑" and "VISA卡代付" describe how the plan is paid for; they are not a card for sale.
+  assert.equal(classify('【埃及】卡充Codex Pro100 CDK 官网正规充值 一卡一绑 支持续费').canonicalProductSlug, 'chatgpt-pro-5x');
+  assert.equal(classify('ChatGPT pro5x埃及卡充，正规资金，正规VISA卡代付，一卡一付').canonicalProductSlug, 'chatgpt-pro-5x');
+  // A listing offering every tier at once states no single price and stays out of the ranking.
+  assert.ok(classify('gpt pro 订阅(100刀、200刀、500刀）').confidence < 0.75);
+  // The title names the tier when the shelf lists them all.
+  assert.equal(classifyOffer({ ...base, rawTitle: 'Pro100月卡 质保不掉订阅 自动充值 同官方质保', rawCategory: 'G Pro5X 20X代充值' }).canonicalProductSlug, 'chatgpt-pro-5x');
+});
+
+test('a product that refines a broader one is not in conflict with it', () => {
+  // Every Ultra 5x listing says "Ultra"; counting that as a conflict hid the whole product.
+  for (const [title, slug] of [
+    ['Claude Team Premium 6.25X 高级席位｜成品号｜首登保障｜稳定货源', 'claude-team-premium'],
+    ['🥨Claude 6.25X【质保订阅】封号不保（母号被封/被退也不保）', 'claude-team-premium'],
+    ['OpenAI Free白号｜Gmail邮箱注册｜账号+密码+2FA｜首登质保', 'chatgpt-account'],
+    ['Claude普号 outlook邮箱家宽注册（质保首登）', 'claude-account'],
+    ['GroK 稳定普号(botFlag：0) 长效微软邮箱注册 无会员普通号 附赠微软邮箱，没有被人机标记', 'grok-account'],
+    ['全新OpenAI家G账号，gmail版本（不含plus）gmail free成品号', 'chatgpt-account'],
+  ] as const) {
+    const result = classify(title);
+    assert.equal(result.canonicalProductSlug, slug, title);
+    assert.equal(result.confidence, 0.9, title);
+  }
+  assert.equal(classify('Claude Team 标准席位 月卡 质保订阅').canonicalProductSlug, 'claude-team');
+});
+
+test('Google AI Plus is its own plan, below Pro and Ultra', () => {
+  assert.equal(classify('谷歌Gemini plus 成品号6个月会员【高质量邮箱-带2fa】').canonicalProductSlug, 'google-ai-plus');
+  assert.equal(classify('Gemini Plus 会员 6个月（兑换链接) 无需绑卡|可使用反重力|直接激活| 质保24小时内激活').canonicalProductSlug, 'google-ai-plus');
+  assert.equal(classify('Gemini Pro 一年会员 成品号').canonicalProductSlug, 'gemini-pro');
+  assert.equal(classify('Google AI Ultra 月卡 官方充值').canonicalProductSlug, 'google-ai-ultra');
+});
+
+test('identity checks are a service; a plan that requires one is still the plan', () => {
+  assert.equal(classify('Claude kyc认证 高质量 美区｜不过不收费｜人工发货【美区】').canonicalProductSlug, 'resource-claude-kyc');
+  assert.equal(classify('Claude Portal KYC门户验证 稳定接单').canonicalProductSlug, 'resource-claude-kyc');
+  assert.equal(classifyOffer({ ...base, rawTitle: '国外真人人头代做Claude KYC ，量大价可谈，美区1个', rawCategory: 'ccm ax 20X 正规p aypal 实付 官方充值' }).canonicalProductSlug, 'resource-claude-kyc');
+  assert.equal(classify('G Codex OpenAI Cyber Kyc认证（欧美地区 包过）｜人工发货 OpenAI').canonicalProductSlug, 'resource-identity-verification');
+  // Requiring, having passed or not needing KYC describes an account or a plan.
+  assert.equal(classify('Claude Max 5x（必须过kyc）').canonicalProductSlug, 'claude-max-5x');
+  assert.equal(classify('Claude Pro 【代充｜成品号+20元，免kyc，也可提供已过kyc的普号】(质保订阅)').canonicalProductSlug, 'claude-pro');
+  // Pulling the KYC link is a helper service at a tenth of the price, not the check itself.
+  assert.equal(classify('Claude KYC代提链（不是过kyc，是提取KYC链接，看清楚再来）').canonicalProductSlug, 'resource-tool');
+});
+
+test('a number that receives codes is filed under the platform it is sold for', () => {
+  for (const [title, slug] of [
+    ['🔥 美+1Claude注册接马可以二次 10-20天【质保不来码】', 'resource-claude-verification'],
+    ['Cursor 接马 美区【长效60天】业务自测 没问题在批量上（不售后）', 'resource-cursor-verification'],
+    ['没技术勿拍 Meta/Muse 接马 美+1【自动换号】11-30天', 'resource-meta-verification'],
+    ['没技术勿拍 Instagram/Threads 接马 美+1【自动换号】21-30天', 'resource-instagram-verification'],
+    ['PayPal 接马 美区【长效60天 】', 'resource-paypal-verification'],
+    ['【G Codex 手机号】Codex过一次性验证【自动发货】', 'resource-openai-verification'],
+    // No platform named, or several: the general shelf.
+    ['全业务长效接马【25-30天】【美国ATT运营商实卡】', 'resource-phone-verification'],
+    ['🔥 eBay 接马 美+1 21-30天【质保不来码】', 'resource-phone-verification'],
+  ] as const) assert.equal(classify(title).canonicalProductSlug, slug, title);
+  // An account that still needs a number is not the number.
+  assert.notEqual(classifyOffer({ ...base, rawTitle: '【需要自己接马】Plus稳定成品号（icloud渠道）', rawCategory: 'G' }).canonicalProductSlug, 'resource-phone-verification');
+});
+
+test('accounts, cards and other goods the shops sell beside AI plans get their own shelves', () => {
+  for (const [title, category, slug] of [
+    ['TG账号(Telegram账号,飞机号,电报号)|美国|精品', 'Telegram', 'resource-telegram-account'],
+    ['Twitte推X账号【2021-2025/邮箱不可用/2FA】', 'grok', 'resource-x-account'],
+    ['Instagram账号 - 手动发布美国5 个帖子', '►ins 自助注册（包含邮箱）', 'resource-social-account'],
+    ['VISA 0刀虚拟卡', '虚拟卡', 'resource-virtual-card'],
+    ['visa 1刀卡！g皮t muse aws等大概率都可以', 'visa', 'resource-virtual-card'],
+    ['港区礼品卡Apple Gift Card(App store) / 100HKD面额', 'Apple ID', 'resource-gift-card'],
+    ['四川大学(学生邮箱)', '教育', 'resource-education-email'],
+    ['美国雅虎（yahoo）邮箱 30天以上老号 业务自测 【pop】不能网页登入 看清楚！！', '邮箱', 'resource-email'],
+    ['精品菲律宾原生独享静态 IP', '纯净IP', 'resource-other'],
+    ['Windsurf 210刀 谷歌邮箱', 'Windsurf', 'windsurf-account'],
+    ['多邻国Super会员｜个人版 ｜月卡兑换｜稳定不掉线（质保24小时）', '', 'duolingo-super'],
+  ] as const) {
+    assert.equal(classifyOffer({ ...base, rawTitle: title, rawCategory: category }).canonicalProductSlug, slug, title);
+  }
+  // A transit-station voucher worth five dollars is not a card, and a Meta code is not Muse.
+  assert.equal(classify('耀耀中转站 5USD 【永不过期】0.1不降智6a，claude，codex plus/pro大模型API卡密').canonicalProductSlug, 'api-transit-credit');
+  assert.notEqual(classify('没技术勿拍 Meta/Muse 接马 美+1【自动换号】2-4天').canonicalProductSlug, 'muse-ai');
+  // The general shelves never take a listing that names a plan or a consumer membership.
+  assert.equal(classify('Netflix 月卡').canonicalProductSlug, null);
+  assert.equal(classifyOffer({ ...base, rawTitle: 'Team 5x 长效车｜不踢不拉｜发账密2fa｜极品gmail邮箱｜不保降智限流｜额度500-1000刀', rawCategory: 'team' }).canonicalProductSlug, 'chatgpt-team');
+  assert.equal(classify('OpenAI账号转移 - 微软空邮箱，outlook邮箱').canonicalProductSlug, 'resource-outlook');
+});
+
+test('only goods a buyer of AI services would look for count towards a shop being relevant', () => {
+  for (const slug of ['chatgpt-plus', 'resource-claude-kyc', 'resource-openai-verification', 'resource-gmail', 'resource-telegram-premium', 'windsurf-account']) assert.ok(isAiRelevantProduct(slug), slug);
+  for (const slug of ['resource-telegram-account', 'resource-x-account', 'resource-social-account', 'resource-gift-card', 'resource-other', 'duolingo-super', null]) assert.ok(!isAiRelevantProduct(slug), String(slug));
 });

@@ -171,12 +171,16 @@ export const OPENAI_CHECKOUT_PLAN_KEYS: Readonly<Record<string, string>> = {
   plus: "chatgpt-plus-monthly",
   prolite: "chatgpt-pro-5x-monthly",
   pro: "chatgpt-pro-20x-monthly",
+  promax: "chatgpt-pro-500-monthly",
 };
 
 const OPENAI_KNOWN_NON_PLAN_KEYS = new Set([
   "free", "free_workspace", "business", "business_prolite", "business_non_profit", "sci", "promos", "symbol", "symbol_code",
   "tax_type", "tax_percent", "vat_display", "minor_unit_exponent", "amount_per_credit", "codex_rate_limit_reset",
   "pricing_rollout_gate", "business_currency_override",
+  // Family and science variants repeat the personal plans' prices under another key.
+  "family_basic_go", "family_basic_plus", "family_basic_prolite", "family_basic_pro", "family_basic_promax",
+  "sci_plus", "sci_prolite", "sci_promax",
 ]);
 
 function readInterval(value: unknown): { amount: number; tax: string | null; pspOverride: { amount: number; tax: string | null } | null } | null {
