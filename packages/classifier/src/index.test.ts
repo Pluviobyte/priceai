@@ -574,3 +574,16 @@ test('only goods a buyer of AI services would look for count towards a shop bein
   for (const slug of ['chatgpt-plus', 'resource-claude-kyc', 'resource-openai-verification', 'resource-gmail', 'resource-telegram-premium', 'windsurf-account']) assert.ok(isAiRelevantProduct(slug), slug);
   for (const slug of ['resource-telegram-account', 'resource-x-account', 'resource-social-account', 'resource-gift-card', 'resource-other', 'duolingo-super', null]) assert.ok(!isAiRelevantProduct(slug), String(slug));
 });
+
+test('credit drawn from a Pro account and an account rented by the hour are not the monthly plan', () => {
+  // Production titles. The first set the Pro 500 minimum at ¥13 on the day the product was added.
+  const credit = classifyOffer({ ...base, rawTitle: '🔥OpenAI Pro 50X 额度｜10美金｜OpenAI-6.1-sol｜image-2.5-flare', rawCategory: '中转' });
+  assert.ok(!credit.canonicalProductSlug?.startsWith('chatgpt-pro'), String(credit.canonicalProductSlug));
+  const rented = classify('G PRO 20X 速刷，使用90-100分钟，无质保，看清在拍');
+  assert.equal(rented.canonicalProductSlug, 'chatgpt-pro-20x');
+  assert.equal(rented.attributes.offerMode, 'short_term');
+  // "非速刷" says the opposite.
+  assert.notEqual(classify('自营👑GP•Pro500•质保24小时•非速刷号•月成品号•Codex').attributes.offerMode, 'short_term');
+  // A stated delivery still outranks how long the account lasts.
+  assert.equal(classify('【官方代充】G Pro 200刀 20x 1-5分钟到账').attributes.offerMode, 'recharge');
+});

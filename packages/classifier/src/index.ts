@@ -5,7 +5,7 @@ import type {
   RawOfferInput,
 } from "@price-radar/schema";
 
-const VERSION = "rules-2026-12-01.2";
+const VERSION = "rules-2026-12-01.3";
 
 interface ProductRule {
   slug: string;
@@ -107,7 +107,9 @@ const PRO_TIERS: ReadonlyArray<readonly [number, RegExp, RegExp]> = [
 function proTiers(text: string): Set<number> {
   return new Set(PRO_TIERS.filter(([, price, name]) => price.test(text) || name.test(text)).map(([tier]) => tier));
 }
-const sellsProTier = (tier: number) => (text: string) => proTiers(text).has(tier);
+// "OpenAI Pro 50X 额度｜10美金" sells dollars of API use drawn from a Pro account, at ¥13.
+const POOL_CREDIT = /额度\s*[｜|丨]\s*\d+\s*(?:美金|美元|刀|usd)/i;
+const sellsProTier = (tier: number) => (text: string) => !POOL_CREDIT.test(text) && proTiers(text).has(tier);
 const PRO_TIER_OF: Readonly<Record<string, number>> = { "chatgpt-pro-5x": 100, "chatgpt-pro-20x": 200, "chatgpt-pro-500": 500 };
 const OPENAI_NAMED = /chat\s*gpt|gpt|codex|openai/i;
 const PRO_WORD = /(?<![a-fh-wyz])pro(?:max)?(?![a-z])/i;
@@ -546,7 +548,8 @@ const modeRules: Array<{ mode: OfferMode; patterns: RegExp[] }> = [
   { mode: "web_mirror", patterns: [/镜像|网页共享|仅网页|共享站/i] },
   { mode: "reverse_proxy", patterns: [/反代|号池|逆向/i] },
   { mode: "api_credit", patterns: [/\bapi\b|额度包|token/i] },
-  { mode: "short_term", patterns: [/日抛|小时号|[1-9]\s*天号/i] },
+  // "速刷" is an account rented for an hour or two of heavy use.
+  { mode: "short_term", patterns: [/日抛|(?<![非不无])(?<!不是)速刷|小时号|[1-9]\s*天号/i] },
 ];
 
 /**
