@@ -18,18 +18,38 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
-      - name: Check capacity, public readiness and discovery scheduling
+      # The monitor key can only run scripts/priceai-status-gateway.py on the
+      # production host. This repository is public: keep the address in a secret.
+      - name: Configure restricted read-only SSH key
         env:
-          DEPLOY_KEY: ${{ secrets.PRICEAI_DEPLOY_SSH_KEY }}
-          KNOWN_HOSTS: ${{ secrets.PRICEAI_DEPLOY_KNOWN_HOSTS }}
+          MONITOR_HOST: ${{ secrets.PRICEAI_MONITOR_HOST }}
+          MONITOR_KEY: ${{ secrets.PRICEAI_MONITOR_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.PRICEAI_MONITOR_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
-          install -d -m 700 ~/.ssh
-          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/priceai_deploy
-          chmod 600 ~/.ssh/priceai_deploy
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$MONITOR_KEY" > ~/.ssh/priceai_monitor
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          trap 'rm -f ~/.ssh/priceai_deploy' EXIT
-          failed=0
-          printf '%s' '{"action":"status"}' | ssh -T -i ~/.ssh/priceai_deploy -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 root@64.186.227.21 | node scripts/check-production-status.mjs || failed=1
-          printf '%s' '{"action":"discovery-status"}' | ssh -T -i ~/.ssh/priceai_deploy -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 root@64.186.227.21 | node scripts/check-discovery-status.mjs || failed=1
-          exit "$failed"
+          {
+            echo 'Host priceai-monitor'
+            echo "  HostName $MONITOR_HOST"
+            echo '  User root'
+            echo '  IdentityFile ~/.ssh/priceai_monitor'
+            echo '  IdentitiesOnly yes'
+            echo '  BatchMode yes'
+            echo '  StrictHostKeyChecking yes'
+            echo '  ConnectTimeout 15'
+          } > ~/.ssh/config
+      - name: Check capacity, services and public readiness
+        run: |
+          set -euo pipefail
+          printf '%s' '{"action":"status"}' | ssh -T priceai-monitor | node scripts/check-production-status.mjs
+      - name: Check discovery scheduling
+        if: '!cancelled()'
+        run: |
+          set -euo pipefail
+          printf '%s' '{"action":"discovery-status"}' | ssh -T priceai-monitor | node scripts/check-discovery-status.mjs
+      - name: Remove runner monitoring key
+        if: always()
+        run: rm -f ~/.ssh/priceai_monitor ~/.ssh/config

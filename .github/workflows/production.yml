@@ -72,6 +72,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: PYTHONDONTWRITEBYTECODE=1 python3 scripts/priceai-release-gateway.test.py
+      - run: PYTHONDONTWRITEBYTECODE=1 python3 scripts/priceai-status-gateway.test.py
       - run: npm ci
       - run: npm run typecheck
       - run: npm test

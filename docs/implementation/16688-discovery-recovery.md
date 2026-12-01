@@ -24,7 +24,7 @@
 - GitHub/Telegram 网络和非正常 HTTP 错误不再伪装成空成功；不存在的 README/频道仍按缺失处理。16688 详情请求也不再吞掉限流错误。
 - 目录链接与 Telegram 种子改为读取 `sources.latest_complete_run_id`，不排序历史采集记录；只读查询限制为 5 秒、锁等待 500 毫秒。
 - 监控使用既有 discovery 元数据：每小时超过 max(4, 正常每小时次数×4) 报告频率异常；24 小时超过 max(12, 正常每日次数×4) 保留历史频率警告；连续失败、从未执行、到期超过 35 分钟仍未运行、running 超过 35 分钟分别报告。启动有 35 分钟宽限。暂停来源显示 paused。
-- 受限 SSH 网关新增固定的 `discovery-status` 只读动作，既有约 15 分钟 GitHub 巡检会检查它。故障通知仍依赖账户的 Actions 通知设置；没有另行配置外部消息渠道。
+- 受限 SSH 网关新增固定的 `discovery-status` 只读动作，既有约 15 分钟 GitHub 巡检会检查它。故障通知仍依赖账户的 Actions 通知设置；没有另行配置外部消息渠道。2026-12-01 起，巡检改连 Hostinger：监控专用密钥只能运行 `scripts/priceai-status-gateway.py` 的 `status` 和 `discovery-status` 两个只读动作，`status` 也检查采集隧道容器。服务器上安装的脚本要由管理员手动同步。
 
 ## 发布与回退
 

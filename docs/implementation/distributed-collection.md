@@ -2,17 +2,17 @@
 
 ## 数据流
 
-DMIT Channel Worker 领取候选/来源 → PostgreSQL 平台预算 → 按域名路由 → SSH 加密连接 → 杭州只读 Shop API 服务 → 原始响应回 DMIT → 完整性验证 → 原始快照 → 分类、去重和发布。
+Hostinger Channel Worker 领取候选/来源 → PostgreSQL 平台预算 → 按域名路由 → SSH 加密连接 → 杭州只读 Shop API 服务 → 原始响应回 Hostinger → 完整性验证 → 原始快照 → 分类、去重和发布。
 
-杭州服务没有数据库凭据，也不独立创建商家或报价。请求失败时延后任务，不自动退回 DMIT 出口。原有完整快照继续保留；部分分页不会覆盖最新完整批次。同一平台多个入口仍按 platform_kind + merchant_id 去重。
+杭州服务没有数据库凭据，也不独立创建商家或报价。请求失败时延后任务，不自动退回 Hostinger 出口。原有完整快照继续保留；部分分页不会覆盖最新完整批次。同一平台多个入口仍按 platform_kind + merchant_id 去重。
 
-`COLLECTOR_CN_HOSTS` 指定路由域名；`COLLECTOR_CN_ENDPOINT` 是 Docker 可达的内网 SSH 转发地址；`COLLECTOR_CN_TOKEN` 仅保存在服务器配置。非指定域名继续使用 DMIT。当前只开放 wzyp 的 Shop/info、goodsList、goodsInfo；不允许任意 URL、重定向或修改店铺的接口。
+`COLLECTOR_CN_HOSTS` 指定路由域名；`COLLECTOR_CN_ENDPOINT` 是 Docker 可达的内网 SSH 转发地址；`COLLECTOR_CN_TOKEN` 仅保存在服务器配置。非指定域名由 Hostinger 直接请求。当前只开放 wzyp 的 Shop/info、goodsList、goodsInfo；不允许任意 URL、重定向或修改店铺的接口。
 
-杭州运行 `scripts/collector-egress/server.mjs`，仅绑定 127.0.0.1:17890。DMIT 的 `priceai-cn-tunnel.service` 自动重连，杭州的 `priceai-egress.service` 自动启动。独立 SSH 密钥只允许转发到该端口，无 shell、Agent 转发或额外端口权限。凭据、机器指纹和恢复备份见本地 SSH 交接目录，不进入 Git。
+杭州运行 `scripts/collector-egress/server.mjs`，仅绑定 127.0.0.1:17890。2026-12-01 起，Hostinger compose 里的 `collector-tunnel-v2` 容器直接连接杭州并自动重连，不再经过 DMIT，原来的 `priceai-cn-tunnel.service` 不再使用；杭州的 `priceai-egress.service` 自动启动。独立 SSH 密钥只允许转发到该端口，无 shell、Agent 转发或额外端口权限。凭据、机器指纹和恢复备份见本地 SSH 交接目录，不进入 Git。
 
 ## 准入与更新
 
-- 平台单并发。杭州 LDXP 使用 `LDXP_PLATFORM_INTERVAL_MS=3000`，转发服务同时设 `COLLECTOR_CN_INTERVAL_MS=3000`；其他平台仍使用生产全局间隔5.5秒。
+- 平台单并发。生产环境的 `LDXP_PLATFORM_INTERVAL_MS` 和杭州转发服务的 `COLLECTOR_CN_INTERVAL_MS` 都是 15000（2026-12-01 核对）；其他平台仍使用生产全局间隔5.5秒。
 - 默认不设每日请求总量上限（`SHOP_API_PLATFORM_DAILY_REQUESTS=0`），仍记录每个实际请求；正整数可恢复应急预算限制。连续三次验证页熔断，遵守 Retry-After。
 - 取消 `LDXP_DAILY_CANDIDATES`，该旧配置不再生效。每轮领取最多50个到期来源和20个候选，刷新与准入独立提交到共享平台队列；批次数不限制每天商家数。轮次间隔5秒，旧自动失败每轮最多恢复100个。
 - 正常目录统一在完整采集成功后12小时到期；按上次成功时间从旧到新调度。目标是所有启用来源在滚动24小时内有完整成功快照，预留约12小时处理排队和重试。每店包含多次分页请求，不能将店铺数当请求数。
@@ -23,7 +23,7 @@ DMIT Channel Worker 领取候选/来源 → PostgreSQL 平台预算 → 按域�
 
 ## 并发与增量发布
 
-- `CHANNEL_PLATFORM_CONCURRENCY=4`：最多4个独立平台同时执行。平台别名共用同一队列；同平台的刷新、准入串行，底层各平台限速、请求租约、WAF/Retry-After保护继续生效。
+- `CHANNEL_PLATFORM_CONCURRENCY` 控制最多几个独立平台同时执行，生产环境目前是 1（2026-12-01 核对）。平台别名共用同一队列；同平台的刷新、准入串行，底层各平台限速、请求租约、WAF/Retry-After保护继续生效。
 - 调度锁独占一个 PostgreSQL 连接；业务任务使用连接池，避免并发事务共用同一连接。出错或停止时等待所有任务结束，再释放锁。
 - 每完成3家完整采集/获批，或自上次积累变更等待30秒，即触发一次发布，不等整轮结束。发布任务串行，新到达的变更进入下一次发布，整轮结束补发不足3家的结果。
 - 发布失败保留待发布计数并重试；没有变更时不发布。仍使用原有完整快照与原子代际切换，页面不会展示半份商品目录。
@@ -74,9 +74,9 @@ node --import tsx apps/worker/src/cli.ts recover-growth 30
 
 ## 测试与发布
 
-GitHub Actions 包含全工作区类型检查/测试/构建，真实 PostgreSQL 平台预算、恢复与目录查询测试，以及杭州服务白名单、认证和请求间隔测试。按 main → CI → codex/production → Dokploy 的现有流程发布。
+GitHub Actions 包含全工作区类型检查/测试/构建，真实 PostgreSQL 平台预算、恢复与目录查询测试，以及杭州服务白名单、认证和请求间隔测试。推送 main 后，CI 只测试和构建镜像，不会部署。上线时手动把镜像 digest 写进 Dokploy 保存的 compose 和服务器上的 compose 文件，再只重建对应服务。
 
-回退时先关闭 COLLECTOR_GROWTH_RECOVERY，并将 COLLECTOR_CN_HOSTS 清空、暂停 LDXP 任务，避免将大量国内来源转回不可达出口。通过原发布流程回退代码；不要清空原始商品或回退数据库迁移。Dokploy 原配置备份保存在 DMIT `/etc/priceai-egress/`（含凭据，禁止公开）。
+回退时先关闭 COLLECTOR_GROWTH_RECOVERY，并将 COLLECTOR_CN_HOSTS 清空、暂停 LDXP 任务，避免将大量国内来源转回不可达出口。回退代码时，把对应服务的镜像 digest 改回旧版并只重建该服务；不要清空原始商品或回退数据库迁移。每次改 compose 前先在 Hostinger 上备份（含凭据，禁止公开）。
 
 ## Continuous dispatch and scoped catalogs
 
@@ -99,7 +99,7 @@ per-type pointers, with the legacy full snapshot as fallback for untyped rows.
 The LDXP default page size is 200 (other deployments remain 100). Omitting
 `goods_type` is not supported: live samples returned an empty result. The relay
 accepts pages up to 200 and gzip-compresses response envelopes above 1 KiB when
-requested. Pacing remains 3 seconds on Hangzhou until separately measured.
+requested. Hangzhou pacing is 15 seconds (checked 2026-12-01).
 
 The default `SHOP_API_PLATFORM_COOLDOWN_MS` is 900000: repeated failed recovery
 probes increase the cooldown fourfold (15 minutes, 1 hour, 4 hours, 16 hours,
