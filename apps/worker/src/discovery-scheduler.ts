@@ -20,12 +20,14 @@ export async function runDiscoveryPass(db: Database, config: WorkerConfig, optio
     const minIntervalMs = options.forceDiscovery ? undefined : config.sourceDirectoryImportIntervalMs;
     result.discovery = await importSourceDirectories(db, { signal, ...(minIntervalMs ? { minIntervalMs } : {}) });
     log({ event: "directory_import", result: result.discovery });
-    try {
-      result.marketplace = await enumerate16688SourceMarketplace(db, { signal, allCategories: config.sixteen688AllCategories, ...(minIntervalMs ? { minIntervalMs } : {}) });
-      log({ event: "marketplace_enumeration", result: result.marketplace });
-    } catch (error) {
-      result.marketplace = { status: "failed", error: error instanceof Error ? error.message : String(error) };
-      log({ event: "marketplace_enumeration_failed", error: String(error) });
+    if (config.sixteen688MarketplaceEnabled) {
+      try {
+        result.marketplace = await enumerate16688SourceMarketplace(db, { signal, allCategories: config.sixteen688AllCategories, ...(minIntervalMs ? { minIntervalMs } : {}) });
+        log({ event: "marketplace_enumeration", result: result.marketplace });
+      } catch (error) {
+        result.marketplace = { status: "failed", error: error instanceof Error ? error.message : String(error) };
+        log({ event: "marketplace_enumeration_failed", error: String(error) });
+      }
     }
     // Autonomous channels: our own crawled catalogs, public Telegram channels and GitHub topic READMEs.
     const autonomousInterval = options.forceDiscovery ? undefined : config.autonomousDiscoveryIntervalMs;

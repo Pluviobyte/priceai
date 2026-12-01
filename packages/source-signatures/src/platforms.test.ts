@@ -37,18 +37,23 @@ test("catfk.com is a separate token space on the same software", () => {
 });
 
 test("16688 shops and goods normalise onto the www origin", () => {
-  const shop = resolveCandidateIdentity("https://16688.com.cn/shop/S937885");
-  assert.equal(shop?.platformKind, "shop_api_16688");
-  assert.equal(shop?.platformMerchantId, "S937885");
-  assert.equal(shop?.canonicalUrl, "https://www.16688.com.cn/shop/S937885");
-  const goods = resolveCandidateIdentity("https://16688.com.cn/goods/G67930756");
-  assert.equal(goods?.kind, "item");
-  assert.equal(goods?.canonicalUrl, "https://www.16688.com.cn/goods/G67930756");
+  for (const host of ["www.16688.store", "16688.store", "www.16688.com.cn", "16688.com.cn"]) {
+    const shop = resolveCandidateIdentity(`https://${host}/shop/S937885`);
+    assert.equal(shop?.platformKind, "shop_api_16688", host);
+    assert.equal(shop?.platformMerchantId, "S937885", host);
+    assert.equal(shop?.canonicalUrl, "https://www.16688.store/shop/S937885", host);
+    const goods = resolveCandidateIdentity(`https://${host}/goods/G67930756`);
+    assert.equal(goods?.kind, "item", host);
+    assert.equal(goods?.canonicalUrl, "https://www.16688.store/goods/G67930756", host);
+    assert.equal(shopApiPlatformKind(host), "shop_api_16688", host);
+  }
+  assert.equal(shopApiPlatformKind("16688.store.example.com"), "shop_api@16688.store.example.com");
 });
 
 test("platform home pages are not shops", () => {
   assert.equal(resolveCandidateIdentity("https://wzyp.cn/"), null);
   assert.equal(resolveCandidateIdentity("https://www.16688.com.cn/source"), null);
+  assert.equal(resolveCandidateIdentity("https://www.16688.store/source"), null);
   assert.equal(resolveCandidateIdentity("ftp://wzyp.cn/shop/A"), null);
   assert.equal(resolveCandidateIdentity("not a url"), null);
 });

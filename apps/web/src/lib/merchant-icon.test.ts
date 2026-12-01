@@ -6,7 +6,9 @@ test("shared shop platforms use local icons across their aliases", () => {
   for (const host of ["wzyp.cn", "www.wzyp.cn", "pay.ldxp.cn", "ldxp.cn", "www.ldxp.cn"]) {
     assert.equal(merchantIconUrl(`https://${host}/shop/example`), "/merchant-icons/wzyp.ico");
   }
-  assert.equal(merchantIconUrl("https://www.16688.com.cn/shop/123"), "/merchant-icons/16688.png");
+  for (const host of ["www.16688.store", "16688.store", "www.16688.com.cn", "16688.com.cn"]) {
+    assert.equal(merchantIconUrl(`https://${host}/shop/123`), "/merchant-icons/16688.png");
+  }
 });
 
 test("independent shops use only their origin favicon without path or tracking", () => {

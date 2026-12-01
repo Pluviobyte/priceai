@@ -42,3 +42,10 @@ node --import tsx --test packages/pipeline/src/discovery-platforms.integration.t
 ```
 
 429 回归在原代码上得到 `2 !== 1`，共享退避后通过。CI 纳入 PostgreSQL 集成测试。实际部署版本和生产观察结果记录在本地运维交接文件中；上游恢复必须等自然到期后的请求验证，本修复不代表 16688 或 priceai.cc 已恢复。
+
+## 域名更换与货源广场停用（2026-12-01）
+
+- 现象：`www.16688.com.cn` 的接口 301 跳转到 `www.16688.store`。采集器设置了 `redirect: "error"`，所以报 `fetch failed`；从 2026-11-28 起，启用的 16688 店铺陆续采集失败。
+- 修复：`SIXTEEN688_FAMILY` 的主域名改为 `https://www.16688.store`，旧域名留在识别列表里。同一店铺号仍是同一家店，新旧域名共用平台限速。采集器仍然不自动跟随跳转。
+- 商品链接在店铺下次完整采集并发布后更新。`sources.canonical_entry_url` 和 `merchants.website_url` 里的旧链接不影响采集；要等能识别新域名图标的 Web 上线后再更新。
+- 货源广场：新域名的分类接口正常，但 `SourceGoods/list` 仍返回“未开启货源商品列表”。`SIXTEEN688_MARKETPLACE_ENABLED` 默认为 `false`，所以自动发现停用，监控显示 `paused`。已有店铺的采集不受影响。确认 16688 重新开启后，再设为 `true`。手动命令 `enumerate-16688` 不受此开关限制。

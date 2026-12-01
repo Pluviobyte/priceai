@@ -11,13 +11,13 @@ import {
 import { SIXTEEN688_FAMILY, familyForHost } from "@price-radar/source-signatures";
 
 /**
- * 16688.com.cn storefront collector.
+ * 16688 storefront collector (16688.store, formerly 16688.com.cn).
  *
  * The platform exposes a JSON API for its shop pages. Every shop's goods come
  * back in one `goods/list` response (pagination parameters are ignored), so a
  * complete snapshot is a single request. Goods pages are `/goods/<goods_no>`,
- * shop pages are `/shop/<shop_no>`; the bare `16688.com.cn` host redirects to
- * `www`, so the collector always talks to the family's primary origin.
+ * shop pages are `/shop/<shop_no>`. Retired hosts redirect and redirects are
+ * rejected, so the collector always talks to the family's primary origin.
  */
 
 export const SIXTEEN688_ORIGIN = SIXTEEN688_FAMILY.primaryOrigin;

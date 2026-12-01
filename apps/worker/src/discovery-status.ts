@@ -7,7 +7,7 @@ const config=readWorkerConfig();
 const enabledDirectories=new Set(selectDirectoryProviders().map(provider=>provider.id));
 const schedules=[
   ...DIRECTORY_PROVIDERS.map(provider=>({provider:provider.id,kind:"directory",enabled:config.sourceDiscoveryEnabled&&enabledDirectories.has(provider.id),intervalMs:config.sourceDirectoryImportIntervalMs})),
-  {provider:"16688_source_marketplace",kind:"platform",enabled:config.sourceDiscoveryEnabled,intervalMs:config.sourceDirectoryImportIntervalMs},
+  {provider:"16688_source_marketplace",kind:"platform",enabled:config.sourceDiscoveryEnabled&&config.sixteen688MarketplaceEnabled,intervalMs:config.sourceDirectoryImportIntervalMs},
   {provider:"crawled_catalog_links",kind:"crawl",enabled:config.sourceDiscoveryEnabled&&config.linkDiscoveryEnabled,intervalMs:config.autonomousDiscoveryIntervalMs},
   {provider:"telegram_public_channels",kind:"community",enabled:config.sourceDiscoveryEnabled&&config.telegramDiscoveryEnabled,intervalMs:config.autonomousDiscoveryIntervalMs},
   {provider:"github_topic_readmes",kind:"community",enabled:config.sourceDiscoveryEnabled&&config.githubDiscoveryEnabled,intervalMs:config.autonomousDiscoveryIntervalMs*7},

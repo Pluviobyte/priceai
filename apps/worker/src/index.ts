@@ -208,7 +208,7 @@ async function runSourceDiscovery(): Promise<void> {
   // Directories and the 16688 marketplace are candidates only; vetting decides what becomes a source.
   const directories = await importSourceDirectories(database.db, { minIntervalMs: config.sourceDirectoryImportIntervalMs });
   logger.info({ directories }, "source directories imported");
-  await enumerate16688SourceMarketplace(database.db, { minIntervalMs: config.sourceDirectoryImportIntervalMs }).catch((error: unknown) => logger.error({ error }, "16688 marketplace enumeration failed"));
+  if (config.sixteen688MarketplaceEnabled) await enumerate16688SourceMarketplace(database.db, { minIntervalMs: config.sourceDirectoryImportIntervalMs }).catch((error: unknown) => logger.error({ error }, "16688 marketplace enumeration failed"));
   if (process.env.XAI_API_KEY) await discoverSourcesWithGrok(database.db, { apiKey: process.env.XAI_API_KEY, query });
   if (process.env.BRAVE_SEARCH_API_KEY) await discoverSourcesWithBrave(database.db, { apiKey: process.env.BRAVE_SEARCH_API_KEY, query });
   for (const feed of (process.env.AGGREGATOR_FEED_URLS ?? "").split(",").map((item) => item.trim()).filter(Boolean)) await checkAggregatorCoverage(database.db, feed);

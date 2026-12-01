@@ -53,7 +53,7 @@ Hostinger Channel Worker 领取候选/来源 → PostgreSQL 平台预算 → 按
 
 首轮约 50 分钟内全部 592 条候选完成一次准入判定：通过 12 家（独角 4、LDXP 2、Kami 2、catfk 1、单页代充站 3），待适配 392，拒绝 41，待人工 21，出口受阻 13（网盘与云手机站），重复 4，113 条因探测暂时失败延后到 1 小时后自动重试。通过的商家全部在售 AI 权益商品（ChatGPT Go/Plus/Pro 卡充、Claude、Codex 额度、Gemini），全部经完整试采与相关性判定，没有人工审核记录被自动覆盖，平台限速状态 waf_streak=0、无熔断。待适配里 353 条是页面没有机器可读商品（非店铺或自定义站点），说明链接图的精度约为“每 8 条线索 1 家可采店铺”；第二次提交加入了邮箱、接码、网盘域名过滤与主机名校验，第三次提交加入购买语境判断以减少无效探测。
 
-命令：`discover-links`、`discover-telegram [频道,...]`、`discover-github [主题,...]`、`enumerate-16688 all`。开关：`LINK_DISCOVERY_ENABLED`、`TELEGRAM_DISCOVERY_ENABLED`、`GITHUB_DISCOVERY_ENABLED`、`SIXTEEN688_ALL_CATEGORIES`。每次运行记录在 `discovery_runs`，候选的 `discovery_evidence` 保留提到它的商品或帖子地址。渠道效果用 `discovery_runs.candidate_count` 与候选后续状态衡量。
+命令：`discover-links`、`discover-telegram [频道,...]`、`discover-github [主题,...]`、`enumerate-16688 all`。开关：`LINK_DISCOVERY_ENABLED`、`TELEGRAM_DISCOVERY_ENABLED`、`GITHUB_DISCOVERY_ENABLED`、`SIXTEEN688_MARKETPLACE_ENABLED`（默认关闭）、`SIXTEEN688_ALL_CATEGORIES`。每次运行记录在 `discovery_runs`，候选的 `discovery_evidence` 保留提到它的商品或帖子地址。渠道效果用 `discovery_runs.candidate_count` 与候选后续状态衡量。
 
 ## 识别与展示
 

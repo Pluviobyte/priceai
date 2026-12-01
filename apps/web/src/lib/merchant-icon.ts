@@ -10,7 +10,7 @@ export function merchantIconUrl(source: string | null): string | null {
     if (["wzyp.cn", "www.wzyp.cn", "pay.ldxp.cn", "www.ldxp.cn", "ldxp.cn"].includes(host)) {
       return "/merchant-icons/wzyp.ico";
     }
-    if (["16688.com.cn", "www.16688.com.cn"].includes(host)) return "/merchant-icons/16688.png";
+    if (["www.16688.store", "16688.store", "16688.com.cn", "www.16688.com.cn"].includes(host)) return "/merchant-icons/16688.png";
     return new URL("/favicon.ico", url.origin).href;
   } catch { return null; }
 }

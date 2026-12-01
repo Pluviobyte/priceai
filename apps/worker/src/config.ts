@@ -25,6 +25,8 @@ export interface WorkerConfig {
   telegramDiscoveryEnabled: boolean;
   githubDiscoveryEnabled: boolean;
   githubDiscoveryTopics: string[];
+  /** Opt-in: the 16688 marketplace list is switched off upstream. Shop crawls do not use it. */
+  sixteen688MarketplaceEnabled: boolean;
   /** Read every 16688 marketplace category (AI-looking goods only outside the AI category). */
   sixteen688AllCategories: boolean;
   autonomousDiscoveryIntervalMs: number;
@@ -74,6 +76,7 @@ export function readWorkerConfig(
     telegramDiscoveryEnabled: (env.TELEGRAM_DISCOVERY_ENABLED ?? "true").toLowerCase() !== "false",
     githubDiscoveryEnabled: (env.GITHUB_DISCOVERY_ENABLED ?? "true").toLowerCase() !== "false",
     githubDiscoveryTopics: (env.GITHUB_DISCOVERY_TOPICS ?? "").split(",").map((item) => item.trim()).filter(Boolean),
+    sixteen688MarketplaceEnabled: (env.SIXTEEN688_MARKETPLACE_ENABLED ?? "false").toLowerCase() === "true",
     sixteen688AllCategories: (env.SIXTEEN688_ALL_CATEGORIES ?? "true").toLowerCase() !== "false",
     autonomousDiscoveryIntervalMs: positiveNumber(env.AUTONOMOUS_DISCOVERY_INTERVAL_MS, 24 * 60 * 60 * 1_000),
     ...(env.BROWSER_EXECUTABLE_PATH
