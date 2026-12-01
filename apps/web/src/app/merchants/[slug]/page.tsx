@@ -2,7 +2,6 @@ import { FavoriteButton } from "../../favorite-button";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getMerchantIdentity, getPublicMerchantListing } from "@/lib/public-catalog";
-import { merchantHasPublishedOffers } from "@/lib/indexable-merchants";
 import { PublicOfferList } from "../../public-offer-list";
 import type { Metadata } from "next";
 
@@ -12,9 +11,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const merchant = await getMerchantIdentity(slug);
   if (!merchant) return { title: "商家未找到" };
-  // Pages with no published offer stay out of the index (and the sitemap) until offers return.
-  const listed = await merchantHasPublishedOffers(merchant.id).catch(() => true);
-  return { title: `${merchant.name} 报价与健康度 | AI 价格雷达`, description: `查看 ${merchant.name} 的 AI 订阅报价、来源健康度和最后成功采集时间。`, alternates: { canonical: `/merchants/${merchant.slug}` }, ...(listed ? {} : { robots: { index: false, follow: true } }) };
+  return { title: `${merchant.name} 报价与健康度 | AI 价格雷达`, description: `查看 ${merchant.name} 的 AI 订阅报价、来源健康度和最后成功采集时间。`, alternates: { canonical: `/merchants/${merchant.slug}` } };
 }
 
 function date(value: Date | null): string { return value ? new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", dateStyle: "medium", timeStyle: "short" }).format(value) : "—"; }
