@@ -5,7 +5,7 @@ import type {
   RawOfferInput,
 } from "@price-radar/schema";
 
-const VERSION = "rules-2026-11-27.1";
+const VERSION = "rules-2026-12-01.1";
 
 interface ProductRule {
   slug: string;
@@ -377,6 +377,8 @@ function normalizeBrandAliases(text: string): string {
     // Grok is spelt every way the platform filter misses: "gro-k", "Gro——k", "Gro_K",
     // "Gr00k", "G2ok", "Gork", and most often a bare "gro" ("gro普号", "super gro").
     .replace(/\bg\s*r\s*o\s*[-—_.·/\s]+\s*k\b/gi, "grok")
+    // "G rok" and "G.r.o.k" also name Cursor or X as included, and were read as Cursor listings.
+    .replace(/\bg(?:[-—_.·/\s]*r[-—_.·/\s]*o[-—_.·/\s]*k)(?![a-z])/gi, "grok")
     .replace(/\bgr[o0]{1,2}k\b|\bg2ok\b|\bgork\b|\bgok\b/gi, "grok")
     .replace(/\bgro(?![a-z])/gi, "grok")
     .replace(/[×✖╳]/g, "x")

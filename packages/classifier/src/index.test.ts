@@ -446,3 +446,18 @@ test('a mailbox sold for Plus accounts is not listed as ChatGPT Plus', () => {
   assert.notEqual(classify(title).canonicalProductSlug, 'chatgpt-plus');
   assert.equal(classify('ChatGPT Plus 成品号 一个月').canonicalProductSlug, 'chatgpt-plus');
 });
+
+test('a spaced or dotted Grok is still Grok when the listing also names Cursor', () => {
+  // Production titles: the disguised brand was not read as Grok, so "支持…Cursor" made
+  // each one a Cursor listing and dropped it from the Grok pages.
+  for (const [rawTitle, rawCategory, slug] of [
+    ['G rok Premium 4X稳定正规渠道月卡直充服务1（支持G rok Bot、Cursor、X，，质保订阅）', 'Grok Plus/Premium 充值', 'supergrok'],
+    ['G rok Super 15X稳定正规渠道月卡直充服务1（支持G rok Bot、Cursor、X，质保订阅）', 'Grok Super 充值', 'grok-super'],
+    ['G rok Ultra 50X稳定正规渠道月卡直充服务1（支持G rok Bot、Cursor、X，质保订阅）', 'Grok Heavy/Ultra充值', 'supergrok-heavy'],
+    ['G.r.o.k·X·Cursor 三合一订阅 Ultra 月卡', 'Cursor/Grok 代充', 'supergrok-heavy'],
+    ['G rok Plus 稳定正规渠道月卡直充服务（不支持G rok bot，支持Cursor、X，质保订阅）', 'Gp.t Plus 成品号 长质保', 'grok-plus'],
+    ['郁川【官方卡充】G rok Super 15X 100美元月卡 | 卡密发货｜30天订阅质保｜正规充值', 'G Plus 成品号（首登）', 'grok-super'],
+  ] as const) assert.equal(classifyOffer({ ...base, rawTitle, rawCategory }).canonicalProductSlug, slug, rawTitle);
+  // A Cursor plan on a Grok shelf names only Cursor, so it is not Grok.
+  assert.equal(classifyOffer({ ...base, rawTitle: 'cursor ultra 200刀官充保订阅', rawCategory: 'Grok Heavy/Ultra充值' }).canonicalProductSlug, null);
+});
