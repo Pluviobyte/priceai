@@ -1,4 +1,4 @@
-import { officialPageUrl } from "@/lib/official-subscription-links";
+import { officialPageUrl, officialPriceHref } from "@/lib/official-subscription-links";
 import { OfficialSourceLink } from "../source-link";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -50,8 +50,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { vendor, planSlug } = resolveSlug(slug);
   const plan = OFFICIAL_SUBSCRIPTION_PLAN_CATALOG.find((item) => item.vendor === vendor && normalize(item.planCode) === planSlug);
   return {
-    title: plan ? `${plan.displayName} 官方订阅地区价 | PriceAI` : "官方订阅地区价 | PriceAI",
+    title: plan ? `${plan.displayName} 价格｜官方订阅地区价，各区多少钱 | PriceAI` : "官方订阅地区价 | PriceAI",
     description: plan ? `查看 ${plan.displayName} 的官方订阅渠道、地区价格和证据链接。` : "查看 AI 官方订阅渠道、地区价格和证据链接。",
+    // `chatgpt__…` and `openai__…` open the same plan; search engines were splitting it across both.
+    ...(plan ? { alternates: { canonical: officialPriceHref(plan) } } : {}),
   };
 }
 

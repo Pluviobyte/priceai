@@ -55,13 +55,8 @@ function relative(value: Date | null): string {
   return hours < 24 ? `${hours}小时前` : `${Math.round(hours / 24)}天前`;
 }
 
-function normalizedPlanCode(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-}
-
 function planHref(plan: PlanGroup): string {
-  const vendor = vendorNames[plan.vendor.toLowerCase()]?.toLowerCase() ?? plan.vendor.toLowerCase();
-  return `/official-prices/${encodeURIComponent(`${vendor}__${normalizedPlanCode(plan.planCode)}`)}`;
+  return officialPriceHref({ vendor: plan.vendor, planCode: plan.planCode });
 }
 
 function groupPlans(rows: OfficialSubscriptionPrice[]): PlanGroup[] {

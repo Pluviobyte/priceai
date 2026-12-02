@@ -3,6 +3,11 @@ import { API_SECTIONS_ENABLED, isApiSectionPath, SPONSORS_ENABLED } from "@/lib/
 import { query } from "@/lib/database";
 import { docsArticles } from "@/lib/docs-content";
 import { siteOrigin } from "@/lib/site-origin";
+import { OFFICIAL_SUBSCRIPTION_PLAN_CATALOG } from "@price-radar/price-channels/subscription-catalog";
+import { getCachedOfficialSubscriptionPrices } from "@/lib/public-pricing";
+import { officialPriceHref } from "@/lib/official-subscription-links";
+import { isIndexableLanding, landingPath } from "@/lib/delivery-landing";
+import { getDeliveryLandingStats } from "@/lib/delivery-landing-data";
 
 // Product and merchant URLs come from the database, which the image build cannot reach; prerendered,
 // the query failed silently and the sitemap shipped without them.
@@ -14,12 +19,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = siteOrigin();
   // Each read fails on its own: a slow merchant read must not take the product pages out of the
   // sitemap. Static routes remain without a database.
-  const [products, merchants] = await Promise.all([
+  const [products, merchants, officialPrices, landings] = await Promise.all([
     query<SitemapRow>("select slug,updated_at from canonical_products where status='active'").catch(() => []),
     query<SitemapRow>("select slug,updated_at from merchants where status='active'").catch(() => []),
+    getCachedOfficialSubscriptionPrices().catch(() => []),
+    getDeliveryLandingStats().then(stats => [...stats.values()]).catch(() => []),
   ]);
+  // One URL per official plan that has prices to show, in the form its canonical declares.
+  const officialPlans = OFFICIAL_SUBSCRIPTION_PLAN_CATALOG.flatMap((plan) => {
+    const verified = officialPrices.filter((row) => row.vendor.toLowerCase() === plan.vendor && row.planCode === plan.planCode)
+      .map((row) => new Date(row.verifiedAt).getTime()).filter(Number.isFinite);
+    return verified.length ? [{ path: officialPriceHref(plan), lastModified: new Date(Math.max(...verified)) }] : [];
+  });
   // /subscriptions renders the /channels page and declares it canonical, so only /channels is listed.
   const staticPaths = ["", "/search", "/changes", "/channels", "/official-prices", "/official-prices/regions", "/official-api", "/api-transit", "/api-transit/models", "/api-transit/detector", "/methodology", "/status", "/submit", "/merchant-feed", "/guides", "/guides/why-ai-subscription-prices-differ", "/guides/ai-subscription-region-price-risks", "/guides/how-to-subscribe-ai-officially", "/guides/apple-id-ai-subscription", "/guides/google-play-ai-subscription", "/guides/visa-card-for-ai-subscription", "/guides/ai-subscription-gift-card", "/guides/are-ai-subscription-card-shops-reliable", "/guides/chatgpt-subscription-options", "/guides/api-transit", "/guides/self-host-api-transit", "/account-safety", "/contact", "/docs", ...docsArticles.map((article) => `/docs/${article.slug}`), "/commercial", "/support", "/wholesale"];
   if (SPONSORS_ENABLED) staticPaths.push("/sponsors");
-  return [...staticPaths.filter((path) => API_SECTIONS_ENABLED || !isApiSectionPath(path)).map((path) => ({ url: `${base}${path}`, changeFrequency: "daily" as const, priority: path === "" ? 1 : 0.7 })), ...products.map((item) => ({ url: `${base}/products/${item.slug}`, lastModified: item.updated_at, changeFrequency: "hourly" as const, priority: 0.9 })), ...merchants.map((item) => ({ url: `${base}/merchants/${item.slug}`, lastModified: item.updated_at, changeFrequency: "daily" as const, priority: 0.6 }))];
+  return [...staticPaths.filter((path) => API_SECTIONS_ENABLED || !isApiSectionPath(path)).map((path) => ({ url: `${base}${path}`, changeFrequency: "daily" as const, priority: path === "" ? 1 : 0.7 })), ...products.map((item) => ({ url: `${base}/products/${item.slug}`, lastModified: item.updated_at, changeFrequency: "hourly" as const, priority: 0.9 })), ...landings.filter(isIndexableLanding).map((item) => ({ url: `${base}${landingPath(item.slug, item.key)}`, ...(item.latest ? { lastModified: item.latest } : {}), changeFrequency: "hourly" as const, priority: 0.8 })), ...officialPlans.map((item) => ({ url: `${base}${item.path}`, lastModified: item.lastModified, changeFrequency: "daily" as const, priority: 0.8 })), ...merchants.map((item) => ({ url: `${base}/merchants/${item.slug}`, lastModified: item.updated_at, changeFrequency: "daily" as const, priority: 0.6 }))];
 }

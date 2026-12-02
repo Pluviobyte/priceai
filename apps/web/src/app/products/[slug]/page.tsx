@@ -1,3 +1,4 @@
+import { DeliveryLandingLinks } from "../delivery-landing-links";
 import { FavoriteButton } from "../../favorite-button";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -75,5 +76,5 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
     {product.page > 1 && <Link href={pageHref(product.page - 1)}>← 上一页</Link>}
     <span>第 {product.page} / {pages} 页 · 每页最多 {product.pageSize} 条</span>
     {product.page < pages && <Link href={pageHref(product.page + 1)}>下一页 →</Link>}
-  </nav>}<aside className="priceai-product-guide"><div><small>买前指南</small><b>想先弄清 {platform} 各种获取方式？</b><p>可以先看平台价格页和新手指南，再回到这里核验具体渠道报价。</p></div><nav><Link href={`/brands/${product.brand.toLowerCase()}`}>平台页　›</Link><Link href="/guides/chatgpt-subscription-options">指南　›</Link></nav></aside><p className="priceai-product-disclaimer">免责声明：本站仅聚合公开采集或审核通过的报价信息，不参与交易。实际价格、库存、质保和售后规则以原平台为准。</p></main><SiteFooter /></div>;
+  </nav>}<DeliveryLandingLinks slug={product.slug} name={product.name} /><aside className="priceai-product-guide"><div><small>买前指南</small><b>想先弄清 {platform} 各种获取方式？</b><p>可以先看平台价格页和新手指南，再回到这里核验具体渠道报价。</p></div><nav><Link href={`/brands/${product.brand.toLowerCase()}`}>平台页　›</Link><Link href="/guides/chatgpt-subscription-options">指南　›</Link></nav></aside><p className="priceai-product-disclaimer">免责声明：本站仅聚合公开采集或审核通过的报价信息，不参与交易。实际价格、库存、质保和售后规则以原平台为准。</p></main><SiteFooter /></div>;
 }
