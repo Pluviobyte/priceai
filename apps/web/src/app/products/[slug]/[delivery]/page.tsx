@@ -97,7 +97,7 @@ export default async function DeliveryLandingPage({ params }: { params: Params }
     </section>
 
     <section className="priceai-product-heading">
-      <div><h2>{kind.label}报价表</h2><p>有货报价里价格最低的 {offers.length} 条 · 共 {listing.total.toLocaleString("zh-CN")} 条</p></div>
+      <div><h2>{kind.label}报价表</h2><p>最近核验的排在前面，再按价格从低到高 · 显示 {offers.length} 条，共 {listing.total.toLocaleString("zh-CN")} 条</p></div>
       <Link className={styles.all} href={fullListHref}>查看全部并筛选　›</Link>
     </section>
     {offers.length ? <div className="priceai-product-table-wrap"><table className="priceai-product-table">
@@ -118,7 +118,7 @@ export default async function DeliveryLandingPage({ params }: { params: Params }
       <section>
         <h2>{product.name} {kind.label}是什么</h2>
         <p>{kind.what(product.name)}</p>
-        <p>这里的价格来自各店铺公开的商品页，PriceAI 不卖货、不代收款。{range ? `表里最便宜的几条常常是试用资格、短期或规格不同的商品，${range} 这个区间更接近正常价格。` : ""}</p>
+        <p>这里的价格来自各店铺公开的商品页，PriceAI 不卖货、不代收款。{range ? `表里特别便宜的报价常常是试用资格、短期或规格不同的商品，${range} 这个区间更接近正常价格。` : ""}</p>
       </section>
       <section>
         <h2>下单前核对</h2>
