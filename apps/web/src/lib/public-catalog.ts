@@ -547,8 +547,9 @@ export async function getPublicProduct(
   const historyRows = await query<HistoryRow>(
     // "offset 0" keeps the planner from answering "newest 240" by walking the time index
     // backwards until it has met 240 rows of this product. For a product with few recent
-    // changes that walk covers the whole table: with the index in place, 14 product pages
-    // took 2 to 5 seconds here instead of well under one (2026-12-02).
+    // changes that walk covers the whole table: with the index in place, this read took 2 to 5
+    // seconds for 14 products instead of well under one (2026-12-02). Only the product API
+    // route (/api/v1/products/<slug>) runs it; the product pages do not.
     `select * from (
        select oph.offer_id,m.name merchant_name,oph.price,oph.currency,
               oph.stock_state,oph.stock_count,oph.observed_at
