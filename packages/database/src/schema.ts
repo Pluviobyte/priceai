@@ -610,7 +610,11 @@ export const offerPriceHistory = pgTable(
       onDelete: "set null",
     }),
   },
-  (table) => [index("offer_price_history_offer_idx").on(table.offerId, table.observedAt)],
+  (table) => [
+    index("offer_price_history_offer_idx").on(table.offerId, table.observedAt),
+    // The change list reads the last days of every offer; without this it scans the whole table.
+    index("offer_price_history_observed_idx").on(table.observedAt),
+  ],
 );
 
 export const reports = pgTable(

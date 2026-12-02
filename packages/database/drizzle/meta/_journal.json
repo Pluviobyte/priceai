@@ -204,6 +204,13 @@
       "when": 1792987659731,
       "tag": "0028_site_inquiries",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1794100000000,
+      "tag": "0029_price_history_observed_idx",
+      "breakpoints": true
     }
   ]
 }
