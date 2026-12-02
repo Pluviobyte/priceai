@@ -33,10 +33,17 @@ export interface CatalogOffer extends QueryResultRow {
 
 export interface ChannelReadModel { revisionKey?: string; generationId: string | null; offers: CatalogOffer[] }
 
-const READ_MODEL_SQL = `with published as (
-  select $2::uuid current_generation_id
-), catalog as (
-  select o.id::text,cp.slug product_slug,
+// The model is read in bounded pieces. Each offer costs three index probes into tables of
+// several million rows (match, raw snapshot, attributes); read in one statement, the 47,000
+// offers of December 2026 took 9.3 seconds against a 10-second statement timeout, so a cold
+// start or a busy database lost the whole catalogue. The ids are listed first, then the same
+// read runs over a few thousand of them at a time, two statements at once.
+// Listed in the order the single statement used to return them (the generation index, then id),
+// because the merchant view takes each shop's first offer as its representative.
+const OFFER_IDS_SQL = `select o.id::text id from offers o
+  where o.publish_generation_id=$2::uuid and o.availability_state<>'quarantined' and o.offer_mode=any($1::text[])
+  order by o.canonical_product_id,o.availability_state,o.price,o.id`;
+const READ_MODEL_SQL = `select $2::uuid::text generation_id,o.id::text,cp.slug product_slug,
     cp.display_name product_name,cp.brand platform,cp.category,(cp.slug like 'resource-%') is_resource,
     m.slug merchant_slug,m.name merchant_name,s.canonical_entry_url merchant_host,ros.raw_title,o.offer_mode,
     oa.duration_days,oa.region,coalesce(oa.account_ownership,'unknown') account_ownership,
@@ -50,18 +57,32 @@ const READ_MODEL_SQL = `with published as (
         coalesce(oa.account_ownership,'unknown'),coalesce(oa.warranty_type,'unknown'),oa.warranty_hours,
         case when oa.duration_days is null or o.offer_mode='unknown' then o.id::text else null end)::text)
     end spec_key
-  from published p join offers o on o.publish_generation_id=p.current_generation_id
+  from offers o
   join canonical_products cp on cp.id=o.canonical_product_id join sources s on s.id=o.source_id
   join merchants m on m.id=s.merchant_id join raw_offer_snapshots ros on ros.id=o.latest_raw_snapshot_id
   join offer_matches om on om.raw_offer_snapshot_id=ros.id left join offer_attributes oa on oa.offer_match_id=om.id
-  where o.availability_state<>'quarantined' and cp.status='active' and m.status='active'
-    and s.enabled=true and s.health_status not in ('removed','paused') and o.offer_mode=any($1::text[])
-) select p.current_generation_id::text generation_id,c.* from published p left join catalog c on true`;
+  where o.publish_generation_id=$2::uuid and o.id=any($3)
+    and o.availability_state<>'quarantined' and cp.status='active' and m.status='active'
+    and s.enabled=true and s.health_status not in ('removed','paused') and o.offer_mode=any($1::text[])`;
+export const READ_MODEL_CHUNK = 6_000;
+const READ_MODEL_CONCURRENCY = 2;
 
 export async function loadChannelReadModel(generationId: string | null, read: typeof query = query): Promise<ChannelReadModel> {
   if (generationId === null) return { generationId: null, offers: [] };
-  const rows = await read<CatalogOffer & { id: string | null }>(READ_MODEL_SQL, [Object.keys(CHANNEL_MODES), generationId]);
-  return { generationId: rows[0]?.generation_id ?? null, offers: rows.filter((row): row is CatalogOffer => row.id !== null) };
+  const modes = Object.keys(CHANNEL_MODES);
+  const ids = (await read<{ id: string }>(OFFER_IDS_SQL, [modes, generationId])).map(row => row.id);
+  const chunks: string[][] = [];
+  for (let start = 0; start < ids.length; start += READ_MODEL_CHUNK) chunks.push(ids.slice(start, start + READ_MODEL_CHUNK));
+  const loaded: CatalogOffer[][] = new Array(chunks.length);
+  let next = 0;
+  // A failed chunk fails the load: half a catalogue must not be cached as the whole one.
+  await Promise.all(Array.from({ length: Math.min(READ_MODEL_CONCURRENCY, chunks.length) }, async () => {
+    for (let index = next++; index < chunks.length; index = next++) {
+      const rows = new Map((await read<CatalogOffer>(READ_MODEL_SQL, [modes, generationId, chunks[index]])).map(row => [row.id, row]));
+      loaded[index] = chunks[index]!.flatMap(id => rows.get(id) ?? []);
+    }
+  }));
+  return { generationId, offers: loaded.flat() };
 }
 
 const number = (value: string | number | null | undefined) => value == null ? null : Number(value);
