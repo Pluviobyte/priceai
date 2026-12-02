@@ -15,8 +15,16 @@ const PUBLISHED_OFFER_EXISTS = `exists (
    where s.merchant_id=m.id and o.availability_state <> 'quarantined'
      and o.publish_generation_id=(select pc.current_generation_id from publication_channels pc where pc.channel='card_prices' limit 1))`;
 
+// The sitemap asks about every merchant at once. Run per merchant, the check above took four seconds
+// on the December 2026 catalogue and timed out under load, which silently put every merchant back.
+// One pass over the publication's offers answers in a few hundred milliseconds; it skips the
+// snapshot and match joins, which every published offer has.
 export async function getIndexableMerchants(read: typeof query = query): Promise<Array<{ slug: string; updated_at: Date }>> {
-  return read<{ slug: string; updated_at: Date }>(`select m.slug,m.updated_at from merchants m where m.status='active' and ${PUBLISHED_OFFER_EXISTS}`);
+  return read<{ slug: string; updated_at: Date }>(`select m.slug,m.updated_at from merchants m
+    where m.status='active' and m.id in (
+      select s.merchant_id from offers o join sources s on s.id=o.source_id
+       where o.availability_state <> 'quarantined'
+         and o.publish_generation_id=(select pc.current_generation_id from publication_channels pc where pc.channel='card_prices' limit 1))`);
 }
 
 export async function merchantHasPublishedOffers(merchantId: string, read: typeof query = query): Promise<boolean> {
