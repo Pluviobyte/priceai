@@ -8,6 +8,7 @@ import { getCachedOfficialSubscriptionPrices } from "@/lib/public-pricing";
 import { officialPriceHref } from "@/lib/official-subscription-links";
 import { isIndexableLanding, landingPath } from "@/lib/delivery-landing";
 import { getDeliveryLandingStats } from "@/lib/delivery-landing-data";
+import { getIndexableMerchants } from "@/lib/indexable-merchants";
 
 // Product and merchant URLs come from the database, which the image build cannot reach; prerendered,
 // the query failed silently and the sitemap shipped without them.
@@ -21,7 +22,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // sitemap. Static routes remain without a database.
   const [products, merchants, officialPrices, landings] = await Promise.all([
     query<SitemapRow>("select slug,updated_at from canonical_products where status='active'").catch(() => []),
-    query<SitemapRow>("select slug,updated_at from merchants where status='active'").catch(() => []),
+    // Merchants with no published offer are left out; if that filter fails, every active merchant is listed.
+    getIndexableMerchants()
+      .catch(() => query<SitemapRow>("select slug,updated_at from merchants where status='active'"))
+      .catch(() => []),
     getCachedOfficialSubscriptionPrices().catch(() => []),
     getDeliveryLandingStats().then(stats => [...stats.values()]).catch(() => []),
   ]);
