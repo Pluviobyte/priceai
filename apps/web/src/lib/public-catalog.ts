@@ -674,18 +674,29 @@ export async function getPublicMarketChanges(days: 1 | 7 | 30): Promise<PublicMa
             or stock_count is distinct from previous_stock_count
             or stock_state is distinct from previous_stock_state)
         order by offer_id,observed_at desc
+     ), visible as (
+       -- The 120 rows are chosen before the names are joined on. The planner expects a handful of
+       -- changes and gets thousands (13,824 in a day in December 2026); joined row by row to
+       -- products, sources and merchants, the one-day read took 3.5 to 8 seconds and the home page
+       -- lost its change list to the 10-second timeout several times a day. The two status checks
+       -- are arrays read once for the same reason.
+       select c.*,o.canonical_product_id,o.source_id
+         from latest_changes c
+         join offers o on o.id=c.offer_id
+        where o.availability_state<>'quarantined'
+          and o.canonical_product_id=any(array(select cp.id from canonical_products cp where cp.status='active'))
+          and o.source_id=any(array(select s.id from sources s join merchants m on m.id=s.merchant_id where m.status='active'))
+        order by c.observed_at desc,c.offer_id
+        limit 120
      )
      select c.offer_id,cp.slug product_slug,cp.display_name product_name,
             m.slug merchant_slug,m.name merchant_name,c.currency,c.price,c.previous_price,
             c.stock_count,c.previous_stock_count,c.stock_state,c.previous_stock_state,c.observed_at
-       from latest_changes c
-       join offers o on o.id=c.offer_id
-       join canonical_products cp on cp.id=o.canonical_product_id
-       join sources s on s.id=o.source_id
+       from visible c
+       join canonical_products cp on cp.id=c.canonical_product_id
+       join sources s on s.id=c.source_id
        join merchants m on m.id=s.merchant_id
-      where o.availability_state<>'quarantined' and cp.status='active' and m.status='active'
-      order by c.observed_at desc
-      limit 120`,
+      order by c.observed_at desc,c.offer_id`,
     [days],
   );
   return rows.map((row) => ({
