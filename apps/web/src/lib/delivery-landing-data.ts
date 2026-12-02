@@ -1,7 +1,7 @@
 import { query } from "./database";
 import { createAsyncCache } from "./async-cache";
 import { getPublicationPointer, publicationCacheKey } from "./publication-state";
-import { DELIVERY_KINDS, LANDING_PRODUCTS, type DeliveryKey, type DeliveryLandingStats } from "./delivery-landing";
+import { COMPARABLE_DAYS, DELIVERY_KINDS, LANDING_PRODUCTS, LIMITED_OFFER_PATTERN, type DeliveryKey, type DeliveryLandingStats } from "./delivery-landing";
 
 interface StatsRow {
   slug: string;
@@ -11,6 +11,7 @@ interface StatsRow {
   total: number;
   available: number;
   shops: number;
+  compared: number;
   lower_quartile: string | null;
   median: string | null;
   upper_quartile: string | null;
@@ -32,24 +33,40 @@ export function landingStatsKey(slug: string, key: DeliveryKey): string {
 }
 
 // "In stock" here is the product page's default filter, so the counts on a landing page
-// match the table underneath it.
+// match the table underneath it. The joins are the listing's too.
 const IN_STOCK = `o.availability_state='purchasable' and o.offer_verified_at>now()-interval '24 hours'
   and o.stock_state in ('in_stock','low_stock','unknown')`;
 
 /** One read covers every landing page: the sitemap, the product page links and the pages share it. */
 export async function loadDeliveryLandingStats(generationId: string | null, read: typeof query = query): Promise<DeliveryLandingStatsBySlug> {
   const kinds = Object.values(DELIVERY_KINDS);
-  const rows = await read<StatsRow>(`select p.slug,p.display_name name,p.brand,o.offer_mode,count(*)::int total,
-      count(*) filter (where ${IN_STOCK})::int available,
-      count(distinct o.source_id) filter (where ${IN_STOCK})::int shops,
-      percentile_cont(0.25) within group (order by o.price) filter (where ${IN_STOCK} and o.currency='CNY') lower_quartile,
-      percentile_cont(0.5) within group (order by o.price) filter (where ${IN_STOCK} and o.currency='CNY') median,
-      percentile_cont(0.75) within group (order by o.price) filter (where ${IN_STOCK} and o.currency='CNY') upper_quartile,
-      max(o.offer_verified_at) latest
-    from offers o join canonical_products p on p.id=o.canonical_product_id
-    where o.publish_generation_id=$1 and o.availability_state <> 'quarantined' and p.status='active'
-      and p.slug = any($2::text[]) and o.offer_mode = any($3::text[])
-    group by p.slug,p.display_name,p.brand,o.offer_mode`, [generationId, Object.keys(LANDING_PRODUCTS), kinds.map(kind => kind.mode)]);
+  const rows = await read<StatsRow>(`with listed as (
+      select p.slug,p.display_name name,p.brand,o.offer_mode,o.price,o.currency,o.source_id,o.offer_verified_at,
+             (${IN_STOCK}) in_stock,oa.duration_days,btrim(ros.raw_title) title
+        from offers o
+        join canonical_products p on p.id=o.canonical_product_id
+        join raw_offer_snapshots ros on ros.id=o.latest_raw_snapshot_id
+        join offer_matches om on om.raw_offer_snapshot_id=ros.id
+        left join offer_attributes oa on oa.offer_match_id=om.id
+       where o.publish_generation_id=$1 and o.availability_state <> 'quarantined' and p.status='active'
+         and p.slug = any($2::text[]) and o.offer_mode = any($3::text[])),
+    counted as (
+      select slug,name,brand,offer_mode,count(*)::int total,count(*) filter (where in_stock)::int available,
+             count(distinct source_id) filter (where in_stock)::int shops,max(offer_verified_at) latest
+        from listed group by slug,name,brand,offer_mode),
+    -- Shops resell one upstream listing under the same title and price; it is one price, not fifty.
+    comparable as (
+      select distinct slug,offer_mode,title,price from listed
+       where in_stock and currency='CNY' and duration_days between $4 and $5 and title !~* $6),
+    priced as (
+      select slug,offer_mode,count(*)::int compared,
+             percentile_cont(0.25) within group (order by price) lower_quartile,
+             percentile_cont(0.5) within group (order by price) median,
+             percentile_cont(0.75) within group (order by price) upper_quartile
+        from comparable group by slug,offer_mode)
+    select counted.*,coalesce(priced.compared,0) compared,priced.lower_quartile,priced.median,priced.upper_quartile
+      from counted left join priced using (slug,offer_mode)`,
+    [generationId, Object.keys(LANDING_PRODUCTS), kinds.map(kind => kind.mode), COMPARABLE_DAYS[0], COMPARABLE_DAYS[1], LIMITED_OFFER_PATTERN]);
   const number = (value: string | null) => {
     const parsed = value === null ? Number.NaN : Number(value);
     return Number.isFinite(parsed) ? parsed : null;
@@ -60,7 +77,7 @@ export async function loadDeliveryLandingStats(generationId: string | null, read
     if (!kind) continue;
     stats.set(landingStatsKey(row.slug, kind.key), {
       slug: row.slug, key: kind.key, name: row.name, brand: row.brand,
-      total: row.total, available: row.available, shops: row.shops,
+      total: row.total, available: row.available, shops: row.shops, compared: row.compared,
       lowerQuartile: number(row.lower_quartile), median: number(row.median), upperQuartile: number(row.upper_quartile),
       latest: row.latest,
     });

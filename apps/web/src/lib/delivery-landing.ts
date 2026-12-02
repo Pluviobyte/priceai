@@ -67,14 +67,25 @@ export const LANDING_PRODUCTS: Readonly<Record<string, LandingProduct>> = {
   "google-ai-ultra-5x": { alias: "Gemini Ultra 5x", official: { vendor: "google", planCode: "google-ai-ultra-5x-monthly" } },
 };
 
-/** Fewer in-stock offers than this is a table too short to be worth a search result. */
+/** Fewer in-stock offers, or fewer shops behind them, is a table too thin to be worth a search result. */
 export const MIN_INDEXABLE_OFFERS = 5;
+export const MIN_INDEXABLE_SHOPS = 3;
+
+// The common price compares like with like: a month of the plan, open to any account.
+/** Offers the shop labels as about a month. Unlabelled ones are where trials and odd lots hide. */
+export const COMPARABLE_DAYS = [28, 31] as const;
+/** Titles that sell a discount only some accounts qualify for, or a trial. Read by Postgres as a regex. */
+export const LIMITED_OFFER_PATTERN = "半价|资格|优惠号|限优惠|首月|试用|体验|免费|0\\s*元购|零元";
+/** Below this many comparable offers the quartiles say little, and no range is shown. */
+export const MIN_COMPARABLE_OFFERS = 8;
 
 export interface DeliveryLandingStats {
   total: number;
   available: number;
   shops: number;
-  /** Quartiles of the in-stock yuan prices; null when nothing is in stock. */
+  /** How many in-stock offers are comparable: a month, no eligibility limit, repeats of one listing counted once. */
+  compared: number;
+  /** Quartiles of the comparable yuan prices; null when there are none. */
   lowerQuartile: number | null;
   median: number | null;
   upperQuartile: number | null;
@@ -97,8 +108,8 @@ export function landingOfficialHref(product: LandingProduct): string {
   return officialPriceHref(product.official);
 }
 
-export function isIndexableLanding(stats: Pick<DeliveryLandingStats, "available"> | null | undefined): boolean {
-  return (stats?.available ?? 0) >= MIN_INDEXABLE_OFFERS;
+export function isIndexableLanding(stats: Pick<DeliveryLandingStats, "available" | "shops"> | null | undefined): boolean {
+  return (stats?.available ?? 0) >= MIN_INDEXABLE_OFFERS && (stats?.shops ?? 0) >= MIN_INDEXABLE_SHOPS;
 }
 
 export function landingHeading(productName: string, kind: DeliveryKind): string {
@@ -114,11 +125,11 @@ function yuan(value: number): string {
 }
 
 /**
- * The middle half of the in-stock prices. The single lowest price is a poor headline: it is
- * usually a mislabelled trial, a deposit or a one-day rental, while the quartiles barely move.
+ * The middle half of the comparable prices. The single lowest price is a poor headline: it is
+ * usually a trial, a deposit or a one-day rental, while the quartiles barely move.
  */
 export function commonPriceRange(stats: DeliveryLandingStats): string | null {
-  if (stats.lowerQuartile === null || stats.upperQuartile === null) return null;
+  if (stats.compared < MIN_COMPARABLE_OFFERS || stats.lowerQuartile === null || stats.upperQuartile === null) return null;
   const low = yuan(stats.lowerQuartile);
   const high = yuan(stats.upperQuartile);
   return low === high ? low : `${low}–${high}`;
@@ -127,13 +138,19 @@ export function commonPriceRange(stats: DeliveryLandingStats): string | null {
 export function landingSummary(productName: string, kind: DeliveryKind, stats: DeliveryLandingStats): string {
   if (stats.available <= 0) return `当前没有有货的 ${productName} ${kind.label}报价。`;
   const range = commonPriceRange(stats);
-  return `当前收录 ${stats.shops} 家店铺的 ${productName} ${kind.label}报价，有货 ${stats.available} 条${range ? `，一半的报价在 ${range} 之间` : ""}。`;
+  return `当前收录 ${stats.shops} 家店铺的 ${productName} ${kind.label}报价，有货 ${stats.available} 条${range ? `，月付常见价 ${range}` : ""}。`;
 }
 
 export function landingDescription(productName: string, kind: DeliveryKind, product: LandingProduct, stats: DeliveryLandingStats | null): string {
   const alias = product.alias ? `（也叫 ${product.alias} ${kind.label}）` : "";
   const live = stats && stats.available > 0 ? landingSummary(productName, kind, stats) : "";
   return `对比各渠道的 ${productName} ${kind.label}价格${alias}。${live}每条报价附原始商品名、库存、质保和更新时间。`;
+}
+
+/** What the common price counts, in words, for the page that shows it. */
+export function commonPriceMethod(stats: DeliveryLandingStats): string | null {
+  if (commonPriceRange(stats) === null) return null;
+  return `常见价只统计标明 30 天左右、没有资格限制的有货报价，同一商品同一价格只算一次，共 ${stats.compared.toLocaleString("zh-CN")} 条，取中间一半的价格区间。`;
 }
 
 export function allLandings(): Array<{ slug: string; key: DeliveryKey }> {

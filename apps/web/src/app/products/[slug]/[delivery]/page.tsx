@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getProductIdentity, getPublicProductListing, type PublicOfferDetail } from "@/lib/public-catalog";
 import {
-  commonPriceRange, deliveryKind, isIndexableLanding, landingDescription, landingHeading, landingOfficialHref,
+  commonPriceMethod, commonPriceRange, deliveryKind, isIndexableLanding, landingDescription, landingHeading, landingOfficialHref,
   landingPath, landingProduct, landingSummary, landingTitle, DELIVERY_KINDS, type DeliveryLandingStats,
 } from "@/lib/delivery-landing";
 import { getDeliveryLandingStats, landingStatsKey, type DeliveryLandingStatsBySlug } from "@/lib/delivery-landing-data";
@@ -13,7 +13,7 @@ import styles from "./delivery.module.css";
 export const dynamic = "force-dynamic";
 
 const platformNames: Record<string, string> = { OpenAI: "ChatGPT", Anthropic: "Claude", Google: "Gemini", xAI: "Grok" };
-const NO_OFFERS: DeliveryLandingStats = { total: 0, available: 0, shops: 0, lowerQuartile: null, median: null, upperQuartile: null, latest: null };
+const NO_OFFERS: DeliveryLandingStats = { total: 0, available: 0, shops: 0, compared: 0, lowerQuartile: null, median: null, upperQuartile: null, latest: null };
 
 type Params = Promise<{ slug: string; delivery: string }>;
 
@@ -75,6 +75,7 @@ export default async function DeliveryLandingPage({ params }: { params: Params }
   const stats = all.get(landingStatsKey(product.slug, kind.key)) ?? NO_OFFERS;
   const offers = listing.offers;
   const range = commonPriceRange(stats);
+  const method = commonPriceMethod(stats);
   const platform = platformNames[product.brand] ?? product.brand;
   const fullListHref = `/products/${product.slug}?mode=${kind.mode}`;
   const otherKinds = Object.values(DELIVERY_KINDS).filter(other => other.key !== kind.key
@@ -91,13 +92,13 @@ export default async function DeliveryLandingPage({ params }: { params: Params }
       {stats.available > 0 && <dl className={styles.facts}>
         <div><dt>有货报价</dt><dd>{stats.available.toLocaleString("zh-CN")} 条</dd></div>
         <div><dt>店铺</dt><dd>{stats.shops.toLocaleString("zh-CN")} 家</dd></div>
-        {range && <div><dt>常见价</dt><dd>{range}</dd></div>}
+        {range && <div><dt>月付常见价</dt><dd>{range}</dd></div>}
         <div><dt>最近记录</dt><dd>{relative(stats.latest)}</dd></div>
       </dl>}
     </section>
 
     <section className="priceai-product-heading">
-      <div><h2>{kind.label}报价表</h2><p>最近核验的排在前面，再按价格从低到高 · 显示 {offers.length} 条，共 {listing.total.toLocaleString("zh-CN")} 条</p></div>
+      <div><h2>{kind.label}报价表</h2><p>最近采集到的排在前面，再按价格从低到高 · 显示 {offers.length} 条，共 {listing.total.toLocaleString("zh-CN")} 条</p></div>
       <Link className={styles.all} href={fullListHref}>查看全部并筛选　›</Link>
     </section>
     {offers.length ? <div className="priceai-product-table-wrap"><table className="priceai-product-table">
@@ -118,7 +119,8 @@ export default async function DeliveryLandingPage({ params }: { params: Params }
       <section>
         <h2>{product.name} {kind.label}是什么</h2>
         <p>{kind.what(product.name)}</p>
-        <p>这里的价格来自各店铺公开的商品页，PriceAI 不卖货、不代收款。{range ? `表里特别便宜的报价常常是试用资格、短期或规格不同的商品，${range} 这个区间更接近正常价格。` : ""}</p>
+        <p>这里的价格来自各店铺公开的商品页，PriceAI 只采集和整理，不卖货、不代收款，也没有逐一验证店铺是否可靠。</p>
+        {method && <p>{method}表里特别便宜的报价常常是试用资格、短期或限定资格的商品，不在这个区间的统计里。</p>}
       </section>
       <section>
         <h2>下单前核对</h2>

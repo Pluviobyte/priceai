@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { OFFICIAL_SUBSCRIPTION_PLAN_CATALOG } from "@price-radar/price-channels/subscription-catalog";
 import {
-  DELIVERY_KINDS, LANDING_PRODUCTS, allLandings, commonPriceRange, deliveryKind, isIndexableLanding, landingDescription,
+  DELIVERY_KINDS, LANDING_PRODUCTS, LIMITED_OFFER_PATTERN, MIN_COMPARABLE_OFFERS, allLandings, commonPriceMethod, commonPriceRange, deliveryKind, isIndexableLanding, landingDescription,
   landingHeading, landingOfficialHref, landingPath, landingProduct, landingSummary, landingTitle, type DeliveryLandingStats,
 } from "./delivery-landing";
 import { DELIVERY_FAMILY_OF } from "./home-snapshot";
 
-const stats: DeliveryLandingStats = { total: 2703, available: 2252, shops: 429, lowerQuartile: 122.1, median: 132, upperQuartile: 145.01, latest: new Date("2026-12-02T02:00:00Z") };
+const stats: DeliveryLandingStats = { total: 2703, available: 2252, shops: 429, compared: 812, lowerQuartile: 122.1, median: 132, upperQuartile: 145.01, latest: new Date("2026-12-02T02:00:00Z") };
 const plus = LANDING_PRODUCTS["chatgpt-plus"]!;
 
 test("the title leads with the phrase people search and names the other spelling once", () => {
@@ -48,20 +48,36 @@ test("the summary quotes the middle of the market, not the cheapest listing", ()
   assert.equal(commonPriceRange({ ...stats, lowerQuartile: 33.8, upperQuartile: 88 }), "¥33.8–¥88");
   assert.equal(commonPriceRange({ ...stats, lowerQuartile: 660, upperQuartile: 660 }), "¥660");
   assert.equal(commonPriceRange({ ...stats, lowerQuartile: null, upperQuartile: null }), null);
-  assert.equal(landingSummary("ChatGPT Plus", DELIVERY_KINDS.recharge, stats), "当前收录 429 家店铺的 ChatGPT Plus 代充报价，有货 2252 条，一半的报价在 ¥122–¥145 之间。");
+  assert.equal(landingSummary("ChatGPT Plus", DELIVERY_KINDS.recharge, stats), "当前收录 429 家店铺的 ChatGPT Plus 代充报价，有货 2252 条，月付常见价 ¥122–¥145。");
   assert.equal(landingSummary("ChatGPT Plus", DELIVERY_KINDS.recharge, { ...stats, available: 0 }), "当前没有有货的 ChatGPT Plus 代充报价。");
 });
 
 test("the description carries live figures only when there are any", () => {
   assert.equal(landingDescription("ChatGPT Plus", DELIVERY_KINDS.recharge, plus, stats),
-    "对比各渠道的 ChatGPT Plus 代充价格（也叫 GPT Plus 代充）。当前收录 429 家店铺的 ChatGPT Plus 代充报价，有货 2252 条，一半的报价在 ¥122–¥145 之间。每条报价附原始商品名、库存、质保和更新时间。");
+    "对比各渠道的 ChatGPT Plus 代充价格（也叫 GPT Plus 代充）。当前收录 429 家店铺的 ChatGPT Plus 代充报价，有货 2252 条，月付常见价 ¥122–¥145。每条报价附原始商品名、库存、质保和更新时间。");
   const quiet = "对比各渠道的 Claude Pro 成品号价格。每条报价附原始商品名、库存、质保和更新时间。";
   assert.equal(landingDescription("Claude Pro", DELIVERY_KINDS.account, LANDING_PRODUCTS["claude-pro"]!, null), quiet);
   assert.equal(landingDescription("Claude Pro", DELIVERY_KINDS.account, LANDING_PRODUCTS["claude-pro"]!, { ...stats, available: 0 }), quiet);
 });
 
-test("a page needs a handful of in-stock offers to be indexed", () => {
-  assert.equal(isIndexableLanding({ available: 5 }), true);
-  assert.equal(isIndexableLanding({ available: 4 }), false);
+test("the common price needs enough comparable offers and says what it counted", () => {
+  const thin = { ...stats, compared: MIN_COMPARABLE_OFFERS - 1 };
+  assert.equal(commonPriceRange(thin), null);
+  assert.equal(commonPriceMethod(thin), null);
+  assert.equal(landingSummary("ChatGPT Plus", DELIVERY_KINDS.recharge, thin), "当前收录 429 家店铺的 ChatGPT Plus 代充报价，有货 2252 条。");
+  assert.equal(commonPriceRange({ ...stats, compared: MIN_COMPARABLE_OFFERS }), "¥122–¥145");
+  assert.equal(commonPriceMethod(stats), "常见价只统计标明 30 天左右、没有资格限制的有货报价，同一商品同一价格只算一次，共 812 条，取中间一半的价格区间。");
+});
+
+test("offers only some accounts qualify for stay out of the common price", () => {
+  const limited = new RegExp(LIMITED_OFFER_PATTERN, "i");
+  for (const title of ["ChatGPT Plus 半价资格号", "Plus 代充（自备资格）", "首月优惠 Plus", "GPT Plus 0 元购", "Claude Pro 试用 7 天", "Plus 体验卡"]) assert.ok(limited.test(title), title);
+  for (const title of ["ChatGPT Plus 月卡 代充", "Claude Max 20x 代充 30 天", "GPT Plus 成品号 独享"]) assert.ok(!limited.test(title), title);
+});
+
+test("a page needs a handful of in-stock offers from a few shops to be indexed", () => {
+  assert.equal(isIndexableLanding({ available: 5, shops: 3 }), true);
+  assert.equal(isIndexableLanding({ available: 4, shops: 3 }), false);
+  assert.equal(isIndexableLanding({ available: 40, shops: 2 }), false);
   assert.equal(isIndexableLanding(undefined), false);
 });
