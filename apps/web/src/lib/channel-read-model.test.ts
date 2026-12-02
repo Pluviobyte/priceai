@@ -28,9 +28,9 @@ test("the model is read in bounded chunks and put back in order", async () => {
   const database = fakeDatabase(ids);
   const model = await loadChannelReadModel(GENERATION, database.read);
   assert.equal(model.generationId, GENERATION);
-  assert.deepEqual(database.chunks.map(chunk => chunk.length).sort((a, b) => b - a), [READ_MODEL_CHUNK, READ_MODEL_CHUNK, 5]);
+  assert.deepEqual(database.chunks.map(chunk => chunk.length), [READ_MODEL_CHUNK, READ_MODEL_CHUNK, 5]);
   assert.deepEqual(model.offers.map(offer => offer.id), ids.filter(id => id !== "offer-3"));
-  assert.ok(database.peak() <= 2, "no more than two statements run at once");
+  assert.equal(database.peak(), 1, "chunks run one after another");
 });
 
 test("a generation with no offers keeps its identity and reads no chunk", async () => {

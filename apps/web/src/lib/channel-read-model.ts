@@ -1,7 +1,7 @@
 import type { QueryResultRow } from "pg";
 import { CHANNEL_MODES, catalogView, type ChannelFilters, type ChannelSpec } from "./channel-filters";
 import type { ChannelCatalog, ChannelRow } from "./channel-catalog";
-import { query } from "./database";
+import { withReadSnapshot, type query } from "./database";
 
 export interface CatalogOffer extends QueryResultRow {
   generation_id: string;
@@ -37,9 +37,8 @@ export interface ChannelReadModel { revisionKey?: string; generationId: string |
 // several million rows (match, raw snapshot, attributes); read in one statement, the 47,000
 // offers of December 2026 took 9.3 seconds against a 10-second statement timeout, so a cold
 // start or a busy database lost the whole catalogue. The ids are listed first, then the same
-// read runs over a few thousand of them at a time, two statements at once.
-// Listed in the order the single statement used to return them (the generation index, then id),
-// because the merchant view takes each shop's first offer as its representative.
+// read runs over a few thousand of them at a time, one after another in one snapshot. The
+// database has half a processor, so running pieces side by side only slows the page requests.
 const OFFER_IDS_SQL = `select o.id::text id from offers o
   where o.publish_generation_id=$2::uuid and o.availability_state<>'quarantined' and o.offer_mode=any($1::text[])
   order by o.canonical_product_id,o.availability_state,o.price,o.id`;
@@ -65,24 +64,24 @@ const READ_MODEL_SQL = `select $2::uuid::text generation_id,o.id::text,cp.slug p
     and o.availability_state<>'quarantined' and cp.status='active' and m.status='active'
     and s.enabled=true and s.health_status not in ('removed','paused') and o.offer_mode=any($1::text[])`;
 export const READ_MODEL_CHUNK = 6_000;
-const READ_MODEL_CONCURRENCY = 2;
 
-export async function loadChannelReadModel(generationId: string | null, read: typeof query = query): Promise<ChannelReadModel> {
-  if (generationId === null) return { generationId: null, offers: [] };
+async function readModel(generationId: string, read: typeof query): Promise<ChannelReadModel> {
   const modes = Object.keys(CHANNEL_MODES);
   const ids = (await read<{ id: string }>(OFFER_IDS_SQL, [modes, generationId])).map(row => row.id);
-  const chunks: string[][] = [];
-  for (let start = 0; start < ids.length; start += READ_MODEL_CHUNK) chunks.push(ids.slice(start, start + READ_MODEL_CHUNK));
-  const loaded: CatalogOffer[][] = new Array(chunks.length);
-  let next = 0;
+  const offers: CatalogOffer[] = [];
   // A failed chunk fails the load: half a catalogue must not be cached as the whole one.
-  await Promise.all(Array.from({ length: Math.min(READ_MODEL_CONCURRENCY, chunks.length) }, async () => {
-    for (let index = next++; index < chunks.length; index = next++) {
-      const rows = new Map((await read<CatalogOffer>(READ_MODEL_SQL, [modes, generationId, chunks[index]])).map(row => [row.id, row]));
-      loaded[index] = chunks[index]!.flatMap(id => rows.get(id) ?? []);
-    }
-  }));
-  return { generationId, offers: loaded.flat() };
+  for (let start = 0; start < ids.length; start += READ_MODEL_CHUNK) {
+    const chunk = ids.slice(start, start + READ_MODEL_CHUNK);
+    const rows = new Map((await read<CatalogOffer>(READ_MODEL_SQL, [modes, generationId, chunk])).map(row => [row.id, row]));
+    for (const id of chunk) { const row = rows.get(id); if (row) offers.push(row); }
+  }
+  return { generationId, offers };
+}
+
+/** `read` is for tests; without it the chunks share one connection and one snapshot. */
+export async function loadChannelReadModel(generationId: string | null, read?: typeof query): Promise<ChannelReadModel> {
+  if (generationId === null) return { generationId: null, offers: [] };
+  return read ? readModel(generationId, read) : withReadSnapshot(snapshot => readModel(generationId, snapshot));
 }
 
 const number = (value: string | number | null | undefined) => value == null ? null : Number(value);

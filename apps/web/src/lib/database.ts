@@ -84,6 +84,32 @@ export async function query<Row extends QueryResultRow>(
   }
 }
 
+/**
+ * Several reads on one connection, in one read-only snapshot, without parallel workers.
+ * For a background read too large for one statement: its pieces see the same data, it
+ * holds one pool slot however many pieces there are, and it does not take the database's
+ * processors from the page requests running beside it. The statement timeout still applies
+ * to each piece.
+ */
+export async function withReadSnapshot<Result>(work: (read: typeof query) => Promise<Result>): Promise<Result> {
+  const client = await databasePool.connect();
+  let broken = false;
+  try {
+    await client.query("begin transaction isolation level repeatable read read only");
+    await client.query("set local max_parallel_workers_per_gather=0");
+    const result = await work(async <Row extends QueryResultRow>(text: string, values: readonly unknown[] = []) =>
+      (await client.query<Row>(text, [...values])).rows);
+    await client.query("commit");
+    return result;
+  } catch (error) {
+    // A connection that cannot roll back is not returned to the pool.
+    await client.query("rollback").catch(() => { broken = true; });
+    throw error;
+  } finally {
+    client.release(broken);
+  }
+}
+
 export function getDatabaseMetrics() {
   return {
     ...queryMetrics,
