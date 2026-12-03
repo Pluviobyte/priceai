@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { OFFICIAL_SUBSCRIPTION_PLAN_CATALOG } from "@price-radar/price-channels/subscription-catalog";
 import { regionDisplayName } from "@price-radar/price-channels/storefront-catalog";
 import { getCachedOfficialSubscriptionPrices, getOfficialSubscriptionPriceStatus, hasVerifiedSubscriptionBilling, sortCollectedSubscriptionPrices, type OfficialSubscriptionPrice } from "@/lib/public-pricing";
+import { summarizeOfficialRegions, type OfficialRegionSummary } from "@/lib/official-region-summary";
 import { SiteFooter } from "../../site-footer";
 import { ChannelMark } from "../../channel-mark";
 
@@ -15,6 +16,7 @@ const vendorMap: Record<string, string> = { chatgpt: "openai", claude: "anthropi
 const companyNames: Record<string, string> = { anthropic: "Anthropic", openai: "OpenAI", google: "Google", xai: "xAI" };
 const channelNames: Record<string, string> = { web: "官网直购", app_store: "iOS Store", google_play: "Google Play" };
 const periodNames: Record<string, string> = { month: "月付", year: "年付", one_time: "一次性" };
+const periodUnits: Record<string, string> = { month: "/月", year: "/年" };
 const countryNames: Record<string, string> = {
   AR: "阿根廷", AU: "澳大利亚", BO: "玻利维亚", BR: "巴西", CA: "加拿大", CL: "智利", CN: "中国大陆",
   CO: "哥伦比亚", EG: "埃及", GB: "英国", HK: "中国香港", ID: "印度尼西亚", IN: "印度", JP: "日本",
@@ -45,13 +47,51 @@ function originalPrice(row: OfficialSubscriptionPrice): string {
   return "未公开精确价";
 }
 
+const regionName = (countryCode: string) => countryNames[countryCode] ?? regionDisplayName(countryCode);
+const yuan = (value: number, digits = 2) => `¥${value.toLocaleString("zh-CN", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+
+/** "低 35%", "高 4%", or null when the two prices round to the same percentage. */
+function versusBaseline(difference: number): string | null {
+  const percent = Math.round(Math.abs(difference) * 100);
+  return percent ? `${difference < 0 ? "低" : "高"} ${percent}%` : null;
+}
+
+function lowestRegionLabel(summary: OfficialRegionSummary): string {
+  const name = regionName(summary.lowest.countryCode);
+  return summary.lowestRegionCount > 1 ? `${name}等 ${summary.lowestRegionCount} 个地区` : name;
+}
+
+/** One sentence that answers "which region is cheapest", for the page and for its search snippet. */
+function lowestRegionAnswer(planName: string, summary: OfficialRegionSummary, digits: number): string {
+  const { lowest, baseline, differenceFromBaseline } = summary;
+  const unit = periodUnits[lowest.billingPeriod] ?? "";
+  const price = `${originalPrice(lowest)}${unit}，约 ${yuan(Number(lowest.cnyEstimate), digits)}`;
+  const versus = baseline && differenceFromBaseline !== null && lowest.countryCode !== "US" ? versusBaseline(differenceFromBaseline) : null;
+  const comparison = versus && baseline
+    ? `，比美国${baseline.channel === "web" ? "官网价" : "标价"}（${originalPrice(baseline)}，约 ${yuan(Number(baseline.cnyEstimate), digits)}）${versus}`
+    : "";
+  return `${planName} 目前官方标价最低的是${lowestRegionLabel(summary)}：${price}${comparison}。`;
+}
+
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const { vendor, planSlug } = resolveSlug(slug);
   const plan = OFFICIAL_SUBSCRIPTION_PLAN_CATALOG.find((item) => item.vendor === vendor && normalize(item.planCode) === planSlug);
+  let summary: OfficialRegionSummary | null = null;
+  if (plan) {
+    try {
+      summary = summarizeOfficialRegions((await getCachedOfficialSubscriptionPrices()).filter((row) => row.vendor.toLowerCase() === vendor && normalize(row.planCode) === planSlug));
+    } catch {
+      // Without the database the page still renders its catalogue entry; describe it in general terms.
+    }
+  }
   return {
     title: plan ? `${plan.displayName} 价格｜官方订阅地区价，各区多少钱 | PriceAI` : "官方订阅地区价 | PriceAI",
-    description: plan ? `查看 ${plan.displayName} 的官方订阅渠道、地区价格和证据链接。` : "查看 AI 官方订阅渠道、地区价格和证据链接。",
+    description: plan
+      // Whole yuan: the figure moves with the exchange rate every day, and a snippet should not.
+      ? summary ? `${lowestRegionAnswer(plan.displayName, summary, 0)}对比 ${summary.regionCount} 个地区的官方订阅标价，附原币金额、汇率日期和证据链接。`
+        : `查看 ${plan.displayName} 的官方订阅渠道、地区价格和证据链接。`
+      : "查看 AI 官方订阅渠道、地区价格和证据链接。",
     // `chatgpt__…` and `openai__…` open the same plan; search engines were splitting it across both.
     ...(plan ? { alternates: { canonical: officialPriceHref(plan) } } : {}),
   };
@@ -77,6 +117,8 @@ export default async function OfficialPriceDetailPage({ params }: { params: Prom
   const billingPeriod = sample?.billingPeriod ?? catalogPlan!.billingPeriod;
   const officialUrl = catalogPlan?.officialUrl ?? officialPageUrl(sample!.evidenceUrl);
   const sorted = sortCollectedSubscriptionPrices(rows);
+  const summary = summarizeOfficialRegions(rows);
+  const versus = summary?.baseline && summary.differenceFromBaseline !== null && summary.lowest.countryCode !== "US" ? versusBaseline(summary.differenceFromBaseline) : null;
 
   return <div className="priceai-page priceai-official-detail-page">
 
@@ -89,10 +131,23 @@ export default async function OfficialPriceDetailPage({ params }: { params: Prom
 
       <div className="priceai-detail-region-link"><a href={officialUrl} target="_blank" rel="noopener noreferrer nofollow">前往官方 ↗</a><span>想直接比较同一套餐在各地区的价格？</span><Link href={`/official-prices/regions?plan=${encodeURIComponent(catalogPlan?.planCode ?? sample!.planCode)}`}>打开地区横向对照　›</Link></div>
 
+      {summary ? <section className="priceai-detail-lowest" aria-labelledby="lowest-region-title">
+        <div>
+          <h2 id="lowest-region-title">{planName} 哪个地区最便宜？</h2>
+          <p>{lowestRegionAnswer(planName, summary, 2)}</p>
+          <small>只比较 48 小时内核验过、计费周期明确、有当前汇率的精确标价：共 {summary.quoteCount} 条，覆盖 {summary.regionCount} 个地区。{summary.heldBack ? `另有 ${summary.heldBack} 条金额明显偏低的记录待核验，未计入。` : ""}标价不含税费，也不代表你的账号可以在该地区购买。</small>
+        </div>
+        <dl>
+          <div className="is-lowest"><dt>最低地区价</dt><dd>≈ {yuan(Number(summary.lowest.cnyEstimate))}</dd><span>{lowestRegionLabel(summary)} · {originalPrice(summary.lowest)}{summary.lowestUsd !== null && summary.lowest.currency !== "USD" ? ` · ≈ $${summary.lowestUsd.toFixed(2)}` : ""}</span><a href={`#quote-${summary.lowest.id}`}>查看这条报价　↓</a></div>
+          {summary.baseline && summary.lowest.countryCode !== "US" ? <div><dt>美国{channelNames[summary.baseline.channel] ?? ""}</dt><dd>≈ {yuan(Number(summary.baseline.cnyEstimate))}</dd><span>{originalPrice(summary.baseline)}</span><a href={`#quote-${summary.baseline.id}`}>查看这条报价　↓</a></div> : null}
+          {summary.baseline && summary.lowest.countryCode !== "US" ? <div><dt>与美国相比</dt><dd>{versus ?? "持平"}</dd><span>{versus ? `每${summary.lowest.billingPeriod === "year" ? "年" : "月"}相差约 ${yuan(Math.abs(Number(summary.baseline.cnyEstimate) - Number(summary.lowest.cnyEstimate)))}` : "折算后与美国标价相同"}</span></div> : null}
+        </dl>
+      </section> : null}
+
       {rows.length ? <div className="priceai-detail-table-wrap"><table>
         <thead><tr><th>地区</th><th>渠道</th><th>原币标价与周期</th><th>人民币估算</th><th>证据状态</th><th>官方证据</th></tr></thead>
-        <tbody>{sorted.map((row) => <tr key={row.id} id={`quote-${row.id}`}>
-          <td><b>{countryNames[row.countryCode] ?? regionDisplayName(row.countryCode)}</b><small>{row.countryCode}</small></td>
+        <tbody>{sorted.map((row) => <tr key={row.id} id={`quote-${row.id}`} className={row.id === summary?.lowest.id ? "is-lowest" : undefined}>
+          <td><b>{regionName(row.countryCode)}</b><small>{row.countryCode}</small></td>
           <td><ChannelMark channel={row.channel} vendor={vendor} />{channelNames[row.channel] ?? row.channel}</td>
           <td><b>{originalPrice(row)}</b><small>{hasVerifiedSubscriptionBilling(row) ? periodNames[row.billingPeriod] ?? row.billingPeriod : "周期待核验"}</small></td>
           <td><strong>{row.cnyEstimate !== null ? `≈ ¥${Number(row.cnyEstimate).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : "换算待补"}</strong><small>{row.exchangeRateDate ? row.exchangeRateUrl ? <a href={row.exchangeRateUrl} target="_blank" rel="noopener noreferrer nofollow">汇率日期 {row.exchangeRateDate}　↗</a> : `汇率日期 ${row.exchangeRateDate}` : "汇率日期待补"}</small></td>
@@ -101,7 +156,7 @@ export default async function OfficialPriceDetailPage({ params }: { params: Prom
         </tr>)}</tbody>
       </table></div> : <section className="priceai-official-detail-empty" role="status"><span aria-hidden="true">⌁</span><div><h2>{databaseAvailable ? "这项订阅正在等待首条核验报价" : "价格数据库暂时未连接"}</h2><p>套餐目录已经收录，但 PriceAI 不会在缺少证据时填入估算价格。你可以先前往厂商页面查看当前结算金额。</p></div><a href={officialUrl} target="_blank" rel="noopener noreferrer nofollow">查看官方页面　↗</a></section>}
 
-      <aside className="priceai-official-note"><b>购买前再确认</b><p>“公开标价”表示来源页面出现过该金额；“周期待核验”“同名歧义”或“已过期”的记录仅供追溯。人民币估算不包含额外税费、支付手续费或银行卡汇差，也不代表你的账号可以在该地区购买。</p></aside>
+      <aside className="priceai-official-note"><b>购买前再确认</b><p>“公开标价”表示来源页面出现过该金额；“周期待核验”“同名歧义”或“已过期”的记录仅供追溯。人民币估算不包含额外税费、支付手续费或银行卡汇差，也不代表你的账号可以在该地区购买。欧洲央行不公布的币种（如孟加拉塔卡、伊拉克第纳尔）按公开的每日市场汇率折算，采用前先与欧洲央行同日汇率核对；每条换算旁的汇率日期可以点开当日的来源。</p></aside>
     </main>
     <SiteFooter />
   </div>;

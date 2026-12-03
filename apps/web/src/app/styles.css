@@ -1696,6 +1696,20 @@ html[data-theme="dark"] .priceai-emotion-tag.purple { background: rgba(168, 85, 
 .priceai-detail-table-wrap td small { margin-top: 3px; font-size: 10px; }
 .priceai-detail-table-wrap td em { width: fit-content; display: inline-flex; padding: 3px 8px; border-radius: 999px; color: var(--accent-deep); background: var(--accent-soft); font-size: 10px; font-style: normal; }
 .priceai-detail-table-wrap td a { color: var(--accent-deep); font-weight: 600; }
+.priceai-detail-lowest { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 28px; margin: 0 0 18px; padding: 22px 24px; border-radius: 8px; background: var(--color-panel); box-shadow: 0 0 0 1px var(--color-border-soft); }
+.priceai-detail-lowest h2 { margin: 0 0 8px; color: var(--color-text-primary); font: 600 20px/28px "Songti SC", STSong, SimSun, Georgia, serif; }
+.priceai-detail-lowest p { max-width: 620px; margin: 0 0 8px; color: var(--color-text-primary); font-size: 14px; line-height: 24px; }
+.priceai-detail-lowest small { max-width: 620px; display: block; color: var(--color-text-muted); font-size: 11px; line-height: 19px; }
+.priceai-detail-lowest dl { display: flex; gap: 8px; margin: 0; }
+.priceai-detail-lowest dl div { min-width: 150px; display: flex; flex-direction: column; gap: 5px; padding: 14px 16px; border-radius: 8px; background: var(--color-surface); box-shadow: 0 0 0 1px var(--color-border-soft); }
+.priceai-detail-lowest dl div.is-lowest { background: var(--accent-soft); box-shadow: none; }
+.priceai-detail-lowest dt { color: var(--color-text-muted); font-size: 11px; }
+.priceai-detail-lowest dd { margin: 0; color: var(--color-text-primary); font-size: 22px; font-weight: 700; white-space: nowrap; }
+.priceai-detail-lowest dl span { color: var(--color-text-muted); font-size: 11px; }
+.priceai-detail-lowest dl a { color: var(--accent-deep); font-size: 11px; font-weight: 600; }
+.priceai-detail-table-wrap tr.is-lowest td { background: var(--accent-soft); }
+.priceai-detail-table-wrap tr.is-lowest td em { background: var(--color-panel); }
+.priceai-detail-table-wrap tr:target td { box-shadow: inset 0 1px 0 var(--accent-deep), inset 0 -1px 0 var(--accent-deep); }
 .priceai-detail-region-link { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin: -8px 0 18px; padding: 11px 14px; border-radius: 8px; color: var(--color-text-muted); background: var(--color-surface); box-shadow: 0 0 0 1px var(--color-border-soft); font-size: 11px; }
 .priceai-detail-region-link a { min-height: 32px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: 999px; color: var(--accent-deep); background: var(--accent-soft); font-weight: 650; white-space: nowrap; }
 .priceai-official-detail-empty { min-height: 142px; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 18px; padding: 24px; border-radius: 8px; background: var(--color-panel); box-shadow: 0 0 0 1px var(--color-border-soft), 0 18px 50px #2d34350a; }
@@ -1712,6 +1726,9 @@ html[data-theme="dark"] .priceai-emotion-tag.purple { background: rgba(168, 85, 
   .priceai-detail-hero dl { flex-wrap: wrap; }
   .priceai-detail-hero h1 { font-size: 34px; line-height: 43px; }
   .priceai-detail-region-link { align-items: flex-start; flex-direction: column; }
+  .priceai-detail-lowest { grid-template-columns: 1fr; padding: 18px; }
+  .priceai-detail-lowest dl { flex-wrap: wrap; }
+  .priceai-detail-lowest dl div { flex: 1 1 150px; }
   .priceai-official-detail-empty { grid-template-columns: 44px minmax(0, 1fr); }
   .priceai-official-detail-empty > a { grid-column: 1 / -1; width: fit-content; }
 }
