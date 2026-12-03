@@ -205,6 +205,17 @@ export function findAppleStorefront(countryCode: string): AppleStorefrontCatalog
 /** 用于枚举 Google 与 OpenAI 官网各国页面的候选国家码：与 Apple 商店目录一致。 */
 export const OFFICIAL_COUNTRY_CANDIDATES: readonly string[] = APPLE_STOREFRONT_CATALOG.map((item) => item.countryCode);
 
+/**
+ * Google 在这些地区有订阅价格页，而 Apple 没有对应商店，所以上面的目录里没有它们。
+ * 2026-12-04 逐一请求 gemini.google/{country}/subscriptions/ 核对过：返回 200，canonical 指向本地区。
+ * 其中只有孟加拉国用本币标价，它也是当时 Google AI Ultra 5x 标价最低的地区。
+ */
+export const GOOGLE_WEB_ONLY_COUNTRY_CODES: readonly string[] = [
+  "AS", "AW", "BD", "FO", "GI", "GL", "GP", "GU", "HT", "LI", "MC", "MH", "MQ", "PF", "PR", "RE", "SM", "TG", "VI",
+];
+
+export const GOOGLE_WEB_COUNTRY_CANDIDATES: readonly string[] = [...OFFICIAL_COUNTRY_CANDIDATES, ...GOOGLE_WEB_ONLY_COUNTRY_CODES];
+
 const REGION_NAME_OVERRIDES: Readonly<Record<string, string>> = {
   CN: "中国大陆",
   HK: "中国香港",

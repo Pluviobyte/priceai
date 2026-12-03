@@ -1,4 +1,4 @@
-import { detectCurrencyFromDisplay, parseLocalizedAmount } from "@price-radar/price-channels/storefront-parser";
+import { detectCurrencyFromDisplay, parseLocalizedAmount, toAsciiDigits } from "@price-radar/price-channels/storefront-parser";
 
 function visibleText(html: string): string {
   return html
@@ -73,15 +73,16 @@ export interface GeminiSubscriptionPageParse {
   cardCount: number;
 }
 
-const MONTHLY_MARKER = /(?:\/\s*(?:month|mo\b|mês|mes\b|monat|maand|mois|mese|månad|måned|mies\b|miesiąc|ay\b|bulan|월|月|tháng|เดือน|kk\b|hónap|měsíc|luna|mesec|mjesec|ماه|شهر|חודש|माह|महीना)|per\s+month|monthly|par\s+mois|al\s+mes|por\s+mes|por\s+mês|pro\s+monat|每月|每個月|매월|mỗi tháng|ต่อเดือน|ayda|per bulan|mensile|mensual|mensuel|maandelijks|månedlig|månadsvis|في الشهر|شهريًا|شهرياً|فی ماہ|ماهانه|לחודש|месец|месечно|на місяць|měsíčně|mesačne|mjesečno|kuukaudessa|kuus|μήνα|\/\s*hó(?!\p{L})|\/\s*md\.?|mėn\.?|mēnesī|per\s+måned|pr\.\s*måned|per\s+maand|\/\s*міс\.?|lună)/iu;
+const MONTHLY_MARKER = /(?:\/\s*(?:month|mo\b|mês|mes\b|monat|maand|mois|mese|månad|måned|mies\b|miesiąc|ay\b|bulan|월|月|tháng|เดือน|kk\b|hónap|měsíc|luna|mesec|mjesec|ماه|شهر|חודש|माह|महीना|মাস)|per\s+month|monthly|par\s+mois|al\s+mes|por\s+mes|por\s+mês|pro\s+monat|每月|每個月|매월|mỗi tháng|ต่อเดือน|ayda|per bulan|mensile|mensual|mensuel|maandelijks|månedlig|månadsvis|في الشهر|شهريًا|شهرياً|فی ماہ|ماهانه|לחודש|месец|месечно|на місяць|měsíčně|mesačne|mjesečno|kuukaudessa|kuus|μήνα|\/\s*hó(?!\p{L})|\/\s*md\.?|mėn\.?|mēnesī|per\s+måned|pr\.\s*måned|per\s+maand|\/\s*міс\.?|lună)/iu;
 
 function amountsInBlock(block: string): string[] {
   return [...block.matchAll(/<span class="price-amount">([^<]*)<\/span>/g)].map((match) => match[1]!.replace(/ /g, " ").trim());
 }
 
 /** Explicit usage multipliers observed on Google's localized cards; never infer from price order. */
-function ultraUsageLabels(text: string): string[] {
-  const labels = [...text.matchAll(/(?:^|[^\p{N}])(5|20)\s*[-‑–]?\s*(?:[x×倍배]|mal\b|fois\b|veces\b|vezes\b|volte\b|kat\b|razy\b|kertaa\b|ganger\b|gånger\b|puta\b|krat\b|krát\b|szor\b|reizes\b|(?:de\s+)?ori\b|пъти|пута|разів|φορές|مرات|مرة|گنا|เท่า|lần)/giu)].map(match => match[1]!);
+function ultraUsageLabels(localized: string): string[] {
+  const text = toAsciiDigits(localized);
+  const labels = [...text.matchAll(/(?:^|[^\p{N}])(5|20)\s*[-‑–]?\s*(?:[x×倍배]|mal\b|fois\b|veces\b|vezes\b|volte\b|kat\b|razy\b|kertaa\b|ganger\b|gånger\b|puta\b|krat\b|krát\b|szor\b|reizes\b|(?:de\s+)?ori\b|пъти|пута|разів|φορές|مرات|مرة|گنا|গুণ|เท่า|lần)/giu)].map(match => match[1]!);
   for (const match of text.matchAll(/פי\s*(5|20)(?![0-9])/gu)) labels.push(match[1]!);
   if (/(?:cinq\s+fois|ötször|penkis\s+kartus|piecas\s+reizes|cinci\s+ori|fem\s+gånger)/iu.test(text)) labels.push("5");
   if (/dvidešimt\s+kartų/iu.test(text)) labels.push("20");

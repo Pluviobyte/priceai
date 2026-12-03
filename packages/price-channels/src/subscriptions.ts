@@ -1,4 +1,4 @@
-import { parseEcbCnyRates } from "@price-radar/price-channels/exchange-rates";
+import { parseEcbCnyRates, parseMarketCnyRates } from "@price-radar/price-channels/exchange-rates";
 import { createHash } from "node:crypto";
 import {
   exchangeRateSnapshots,
@@ -19,6 +19,7 @@ import {
 } from "@price-radar/price-channels/subscription-catalog";
 import {
   APPLE_STOREFRONT_CATALOG,
+  GOOGLE_WEB_COUNTRY_CANDIDATES,
   OFFICIAL_COUNTRY_CANDIDATES,
   findAppleStorefront,
   type AppleStorefrontCatalogItem,
@@ -107,7 +108,7 @@ const USER_AGENT = "AIPriceRadar/0.1 (+public-price-verification)";
 const RESCAN_NOT_AVAILABLE_AFTER_MS = 30 * 24 * 60 * 60 * 1_000;
 const FEATURED_COUNTRY_CODES = OFFICIAL_SUBSCRIPTION_REGION_CATALOG.map((region) => region.countryCode);
 
-/** ECB 每日参考汇率覆盖的货币；其他币种暂无汇率，人民币估算留空。 */
+/** ECB 每日参考汇率覆盖的货币；其他币种由 refreshMarketCnyRates 补上。 */
 const ECB_REFERENCE_CURRENCIES = new Set([
   "USD", "JPY", "BGN", "CZK", "DKK", "GBP", "HUF", "PLN", "RON", "SEK", "CHF", "ISK", "NOK", "TRY", "AUD", "BRL", "CAD",
   "CNY", "HKD", "IDR", "ILS", "INR", "KRW", "MXN", "MYR", "NZD", "PHP", "SGD", "THB", "ZAR",
@@ -675,7 +676,7 @@ export async function collectGoogleWebPrices(
 ): Promise<GoogleWebCollectionResult> {
   const googlePlans = PLAN_SEEDS.filter((plan) => plan.vendor === "google");
   const countries = options.countries
-    ?? (options.scope === "featured" ? FEATURED_COUNTRY_CODES : await candidateCountries(database, "google_web", OFFICIAL_COUNTRY_CANDIDATES, verifiedAt));
+    ?? (options.scope === "featured" ? FEATURED_COUNTRY_CODES : await candidateCountries(database, "google_web", GOOGLE_WEB_COUNTRY_CANDIDATES, verifiedAt));
   const monthlyAmounts = new Map<string, VendorMonthlyReference>();
   const gate = new SourceGate(500);
   let prices = 0;
@@ -1103,6 +1104,53 @@ export async function refreshEcbCnyRates(database: Database): Promise<number> {
   return rows.length;
 }
 
+const MARKET_RATE_SOURCE_NAME = "fawazahmed0/currency-api daily rates";
+const MARKET_RATE_URLS = [
+  "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/cny.json",
+  "https://latest.currency-api.pages.dev/v1/currencies/cny.json",
+];
+/** Liquid currencies both sources quote; the market table is only trusted where it matches the ECB on these. */
+const MARKET_RATE_REFERENCE_CURRENCIES = ["USD", "JPY", "GBP", "CHF", "AUD", "CAD", "HKD", "SGD", "INR", "KRW"];
+
+/**
+ * Rates for the currencies we hold prices in that the ECB does not publish. Each stored row links
+ * to that day's immutable copy of the table, so the figure behind a conversion can still be opened
+ * after the source has moved on. The table is used only while it agrees with the ECB on the
+ * currencies both quote.
+ */
+export async function refreshMarketCnyRates(database: Database): Promise<number> {
+  const held = await database.selectDistinct({ currency: officialSubscriptionPrices.currency }).from(officialSubscriptionPrices);
+  const wanted = [...new Set([
+    ...held.map((row) => row.currency),
+    ...APPLE_STOREFRONT_CATALOG.map((item) => item.currency),
+    ...OFFICIAL_SUBSCRIPTION_REGION_CATALOG.map((region) => region.currency),
+  ])].filter((currency) => currency !== "CNY" && currency !== "EUR" && !ECB_REFERENCE_CURRENCIES.has(currency));
+  if (!wanted.length) return 0;
+  const reference = new Map<string, number>();
+  for (const currency of MARKET_RATE_REFERENCE_CURRENCIES) {
+    const rate = await latestCnyRate(database, currency);
+    if (rate) reference.set(currency, rate.rate);
+  }
+  let json: string | undefined;
+  let failure: unknown;
+  for (const url of MARKET_RATE_URLS) {
+    try { json = await fetchText(url); break; } catch (error) { failure = error; }
+  }
+  if (json === undefined) throw failure ?? new Error("market_rates_unavailable");
+  const rows = parseMarketCnyRates(json, wanted, reference);
+  for (const row of rows) {
+    const sourceUrl = `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@${row.effectiveDate}/v1/currencies/cny.json`;
+    await database.insert(exchangeRateSnapshots).values({
+      baseCurrency: row.currency, quoteCurrency: "CNY", rate: row.rate.toFixed(10),
+      effectiveDate: row.effectiveDate, sourceUrl, sourceName: MARKET_RATE_SOURCE_NAME,
+    }).onConflictDoUpdate({
+      target: [exchangeRateSnapshots.baseCurrency, exchangeRateSnapshots.quoteCurrency, exchangeRateSnapshots.effectiveDate],
+      set: { rate: row.rate.toFixed(10), sourceUrl, sourceName: MARKET_RATE_SOURCE_NAME, capturedAt: new Date() },
+    });
+  }
+  return rows.length;
+}
+
 export async function refreshOfficialSubscriptionChannels(
   database: Database,
   options: SubscriptionRefreshOptions = {},
@@ -1133,6 +1181,13 @@ export async function refreshOfficialSubscriptionChannels(
       openAiSkipped = false;
     } catch (error) { report("openai_web", error); }
   }
+  // Last, so that it covers every currency this sweep stored and never converts an amount the sweep
+  // was about to correct. The site converts at read time, so today's rows still show today's rate.
+  try {
+    const marketRates = await refreshMarketCnyRates(database);
+    exchangeRates += marketRates;
+    options.onProgress?.("market_rates", {count: marketRates});
+  } catch (error) { report("market_rates", error); }
   return {
     scope,
     exchangeRates,

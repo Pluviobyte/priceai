@@ -18,6 +18,8 @@ test("parses localized amounts by currency conventions", () => {
     ["NT$ 3300", "TWD", 3300], ["MXN 1,999", "MXN", 1999], ["EGP 9,999.99", "EGP", 9999.99], ["R399.99", "ZAR", 399.99],
     ["S$ 29.98", "SGD", 29.98], ["8 990 Ft", "HUF", 8990], ["1 499,90 €", "EUR", 1499.9], ["KWD 6.500", "KWD", 6.5],
     ["zł 23,99", "PLN", 23.99], ["179 kr", "DKK", 179], ["₦ 31,500.00", "NGN", 31500],
+    // Google prints Iraq's Ultra as "IQD 235,000"; read as three decimals it was 235 dinars, ¥1 a month.
+    ["IQD 235,000", "IQD", 235000], ["IQD 26,000", "IQD", 26000], ["৳ ৮,১০০", "BDT", 8100],
   ];
   for (const [display, currency, expected] of cases) {
     assert.equal(parseLocalizedAmount(display, currency), expected, `${display} (${currency})`);
@@ -144,6 +146,27 @@ test("parses Google AI plan cards from the country subscriptions page", () => {
   assert.deepEqual(parsed.plans.map((plan) => [plan.planKey, plan.amount, plan.currency, plan.periodConfirmed]), [
     ["plus", 399, "INR", true], ["pro", 1950, "INR", true], ["ultra_5x", 6500, "INR", true], ["ultra_20x", 19500, "INR", true],
   ]);
+});
+
+test("reads Bangladesh, whose page exists only in Bengali with Bengali digits", () => {
+  const taka = (amount: string) => `<span class="price"><span class="price-symbol">৳</span><span class="price-amount">${amount}</span></span> BDT / মাস`;
+  // Card text as served by gemini.google/bd/subscriptions/ on 2026-12-04.
+  const parsed = parseGeminiSubscriptionPage(`<link rel="canonical" href="https://gemini.google/bd/subscriptions/">
+    ${geminiCard("Google AI Plus", taka("৬০০"), "ফ্রি প্ল্যানের চেয়ে ২ গুণ বেশি ব্যবহারের অ্যাক্সেস পান")}
+    ${geminiCard("Google AI Pro", taka("২,৫০০"), "ফ্রি প্ল্যানের চেয়ে ৪ গুণ বেশি ব্যবহারের অ্যাক্সেস পান")}
+    ${geminiCard("Google AI Ultra", taka("৮,১০০"), `${taka("৮,১০০")}: AI Pro-এর তুলনায় ৫ গুণ বেশি ব্যবহারের সীমা<br>${taka("২৫,০০০")}: AI Pro-এর তুলনায় ২০ গুণ বেশি ব্যবহারের সীমা`)}`);
+  assert.equal(parsed.canonicalCountry, "BD");
+  assert.deepEqual(parsed.plans.map((plan) => [plan.planKey, plan.amount, plan.currency, plan.periodConfirmed]), [
+    ["plus", 600, "BDT", true], ["pro", 2500, "BDT", true], ["ultra_5x", 8100, "BDT", true], ["ultra_20x", 25000, "BDT", true],
+  ]);
+});
+
+test("an amount the page itself failed to render is not a price", () => {
+  // Puerto Rico, Guam and American Samoa served "$ NaN USD / mes" for Ultra 5x on 2026-12-04.
+  const dollars = (amount: string) => `<span class="price"><span class="price-symbol">$</span><span class="price-amount">${amount}</span></span> USD / mes`;
+  const parsed = parseGeminiSubscriptionPage(`<link rel="canonical" href="https://gemini.google/pr/subscriptions/">
+    ${geminiCard("Google AI Ultra", dollars("249.99"), `${dollars("NaN")}: Límites de uso 5 veces más altos que los de AI Pro<br>${dollars(" 249.99")}: Límites de uso 20 veces más altos que los de AI Pro`)}`);
+  assert.deepEqual(parsed.plans.map((plan) => [plan.planKey, plan.amount, plan.currency]), [["ultra_5x", null, "USD"], ["ultra_20x", 249.99, "USD"]]);
 });
 
 test("Google AI cards without an amount, localized period words and the US default page are handled", () => {

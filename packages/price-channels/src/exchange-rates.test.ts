@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseEcbCnyRates } from "./exchange-rates.js";
+import { parseEcbCnyRates, parseMarketCnyRates } from "./exchange-rates.js";
 
 const now = Date.parse("2026-09-07T15:00:00.000Z");
 const csv = (...rows: string[]) => ["CURRENCY,TIME_PERIOD,OBS_VALUE", ...rows].join("\n");
@@ -96,4 +96,47 @@ test("reads quoted CSV fields, including a comma before observation columns", ()
 
 test("fails explicitly when required CSV columns are missing", () => {
   assert.throws(() => parseEcbCnyRates("CURRENCY,DATE,RATE\nUSD,2026-09-04,1.2", now), /ecb_csv_shape_changed/);
+});
+
+// Units per CNY, as published in the 2026-12-02 table; the reference figures are that day's ECB rates.
+// The two differ by 0.01% on the dollar, 0.05% on the pound and 0.3% on the yen.
+const marketTable = (overrides: Record<string, unknown> = {}, date = "2026-12-02") => JSON.stringify({
+  date, cny: { usd: 0.15012582, jpy: 24.14816245, gbp: 0.11537765, bdt: 18.7785252, iqd: 227.70539709, bob: 1.79043199, lkr: 50.02790111, ...overrides },
+});
+const ecbReference = new Map([["USD", 6.6604642594], ["JPY", 0.041277616], ["GBP", 8.6713437669]]);
+const marketNow = Date.parse("2026-12-04T03:00:00.000Z");
+
+test("converts the currencies the ECB does not publish, at the table's own date", () => {
+  const rates = parseMarketCnyRates(marketTable(), ["BDT", "IQD", "BOB", "BDT", "CNY", "XXX"], ecbReference, marketNow);
+  assert.deepEqual(rates.map((row) => row.currency), ["BDT", "BOB", "IQD"]);
+  assert.ok(rates.every((row) => row.effectiveDate === "2026-12-02"));
+  const cny = (currency: string, amount: number) => (amount * rates.find((row) => row.currency === currency)!.rate).toFixed(2);
+  // Google AI Ultra 5x: Bangladesh BDT 8,100 and Iraq IQD 235,000.
+  assert.equal(cny("BDT", 8100), "431.34");
+  assert.equal(cny("IQD", 235000), "1032.04");
+});
+
+test("a market table that disagrees with the ECB is not used for any currency", () => {
+  assert.throws(() => parseMarketCnyRates(marketTable({ jpy: 23.2 }), ["BDT"], ecbReference, marketNow), /market_rates_disagree_with_ecb_JPY/);
+  // Within tolerance: the two sources are published hours apart.
+  assert.equal(parseMarketCnyRates(marketTable({ jpy: 24.6 }), ["BDT"], ecbReference, marketNow).length, 1);
+});
+
+test("a market table that cannot be checked against enough ECB currencies is not used", () => {
+  assert.throws(() => parseMarketCnyRates(marketTable(), ["BDT"], new Map([["USD", 6.6604642594], ["JPY", 0.041277616]]), marketNow), /market_rates_unverifiable/);
+  assert.throws(() => parseMarketCnyRates(marketTable({ gbp: undefined }), ["BDT"], ecbReference, marketNow), /market_rates_unverifiable/);
+});
+
+test("rejects a stale, future-dated or reshaped market table", () => {
+  assert.throws(() => parseMarketCnyRates(marketTable({}, "2026-11-26"), ["BDT"], ecbReference, marketNow), /market_rates_stale/);
+  assert.throws(() => parseMarketCnyRates(marketTable({}, "2026-12-05"), ["BDT"], ecbReference, marketNow), /market_rates_stale/);
+  assert.equal(parseMarketCnyRates(marketTable({}, "2026-11-27"), ["BDT"], ecbReference, marketNow).length, 1);
+  for (const body of ["<html>", "{}", JSON.stringify({ date: "2026-12-02" }), JSON.stringify({ date: "2 Dec", cny: {} }), JSON.stringify({ date: "2026-02-30", cny: {} })]) {
+    assert.throws(() => parseMarketCnyRates(body, ["BDT"], ecbReference, marketNow), /market_rates_shape_changed/);
+  }
+});
+
+test("leaves out a currency whose market rate is missing, zero or not a number", () => {
+  const rates = parseMarketCnyRates(marketTable({ bdt: 0, iqd: "196", bob: null }), ["BDT", "IQD", "BOB", "LKR", "MMK"], ecbReference, marketNow);
+  assert.deepEqual(rates.map((row) => row.currency), ["LKR"]);
 });

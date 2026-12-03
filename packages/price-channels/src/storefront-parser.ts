@@ -234,7 +234,19 @@ export function hasAmbiguousAppStorePrices(listings: readonly AppStorePriceListi
 // 2026-09-07：结构化 App Store 解析、币种感知金额解析与同名重复项规则。
 // ---------------------------------------------------------------------------
 
-const THREE_DECIMAL_CURRENCIES = new Set(["BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"]);
+// IQD has three minor digits on paper only: nothing is priced below 250 dinars, and Google prints
+// "IQD 235,000". Reading that as 235.000 put Iraq at ¥1 a month.
+const THREE_DECIMAL_CURRENCIES = new Set(["BHD", "JOD", "KWD", "LYD", "OMR", "TND"]);
+
+const DIGIT_ZEROS = [0x0660, 0x06f0, 0x0966, 0x09e6, 0x0e50] as const; // Arabic-Indic, Persian, Devanagari, Bengali, Thai
+
+/** Pages served only in the local language print amounts in local digits (Bangladesh: ৮,১০০). */
+export function toAsciiDigits(text: string): string {
+  return text.replace(/[\u0660-\u0669\u06f0-\u06f9\u0966-\u096f\u09e6-\u09ef\u0e50-\u0e59]/g, (digit) => {
+    const code = digit.codePointAt(0)!;
+    return String(code - DIGIT_ZEROS.find((zero) => code >= zero && code <= zero + 9)!);
+  });
+}
 
 /**
  * 按币种解析本地化金额字符串。分隔符规则：同时出现逗号和句点时，靠后的是小数点；
@@ -242,7 +254,7 @@ const THREE_DECIMAL_CURRENCIES = new Set(["BHD", "IQD", "JOD", "KWD", "LYD", "OM
  * 空格与不间断空格一律视为千分位。印尼 ribu / juta 缩写按千、百万放大。
  */
 export function parseLocalizedAmount(display: string, currency: string): number | null {
-  const compact = display.replace(/[  ]/g, " ").trim();
+  const compact = toAsciiDigits(display).replace(/[  ]/g, " ").trim();
   const match = compact.match(/[0-9](?:[0-9.,]|\s(?=[0-9]{3}(?![0-9])))*/);
   if (!match) return null;
   let raw = match[0].replace(/\s/g, "");
