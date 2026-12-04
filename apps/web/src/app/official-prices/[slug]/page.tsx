@@ -58,7 +58,9 @@ function versusBaseline(difference: number): string | null {
 
 function lowestRegionLabel(summary: OfficialRegionSummary): string {
   const name = regionName(summary.lowest.countryCode);
-  return summary.lowestRegionCount > 1 ? `${name}等 ${summary.lowestRegionCount} 个地区` : name;
+  const region = summary.lowestRegionCount > 1 ? `${name}等 ${summary.lowestRegionCount} 个地区` : name;
+  // A store price is not the vendor's own: say so wherever the lowest is named.
+  return summary.lowest.channel === "web" ? region : `${region}（${channelNames[summary.lowest.channel] ?? summary.lowest.channel}）`;
 }
 
 /** One sentence that answers "which region is cheapest", for the page and for its search snippet. */
