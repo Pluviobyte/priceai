@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildHomeBaseline } from "./home-snapshot";
-import { applyCurrentCnyRates, dropSupersededWebQuotes, selectCollectedSubscriptionMinimum, sortCollectedSubscriptionPrices, type CurrentCnyRate, type OfficialSubscriptionPrice } from "./public-pricing";
+import { applyCurrentCnyRates, dropSupersededQuotes, selectCollectedSubscriptionMinimum, sortCollectedSubscriptionPrices, type CurrentCnyRate, type OfficialSubscriptionPrice } from "./public-pricing";
 
 // Amounts and stored conversions below are production records from 2026-09-23.
 const now = new Date();
@@ -115,16 +115,21 @@ test("a source page stored under two names is listed once, as its latest reading
   google("in-new",{countryCode:"IN",currency:"INR",amount:"6500",rawPlanName:"Google AI Ultra",evidenceUrl:page("in"),verifiedAt:later}),
   google("de-new",{countryCode:"DE",currency:"EUR",amount:"99.99",rawPlanName:"Google AI Ultra",evidenceUrl:page("de"),verifiedAt:later}),
   google("de-old",{countryCode:"DE",currency:"EUR",amount:"94.99",rawPlanName:"Google AI Ultra 1",evidenceUrl:page("de"),verifiedAt:earlier}),
-  // A different currency, another page, another plan and the app stores are separate quotes.
+  // A different currency, another page, another plan and another channel are separate quotes.
   google("in-usd",{countryCode:"IN",currency:"USD",amount:"99.99",evidenceUrl:page("in"),verifiedAt:earlier}),
   google("in-doc",{countryCode:"IN",currency:"INR",amount:"6500",evidenceUrl:"https://one.google.com/about/plans",verifiedAt:earlier}),
   google("in-20x",{planCode:"google-ai-ultra-monthly",countryCode:"IN",currency:"INR",amount:"19500",evidenceUrl:page("in"),verifiedAt:earlier}),
-  google("in-app-a",{channel:"app_store",countryCode:"IN",currency:"INR",amount:"6500",evidenceUrl:"https://apps.apple.com/in/app/id1",verifiedAt:earlier}),
-  google("in-app-b",{channel:"app_store",countryCode:"IN",currency:"INR",amount:"7000",evidenceUrl:"https://apps.apple.com/in/app/id1",verifiedAt:later}),
+  google("in-app",{channel:"app_store",countryCode:"IN",currency:"INR",amount:"6500",evidenceUrl:page("in"),verifiedAt:earlier}),
+  // The App Store renamed "ChatGPT Pro 5x" to "ChatGPT Pro 100": the old record gives way to the new.
+  price("us-pro5x",{channel:"app_store",planCode:"chatgpt-pro-5x-monthly",amount:"100",rawPlanName:"ChatGPT Pro 5x",evidenceUrl:"https://apps.apple.com/us/app/id6448311069",verifiedAt:new Date("2026-09-30T02:00:00Z")}),
+  price("us-pro100",{channel:"app_store",planCode:"chatgpt-pro-5x-monthly",amount:"100",rawPlanName:"ChatGPT Pro 100",evidenceUrl:"https://apps.apple.com/us/app/id6448311069",verifiedAt:later}),
+  // Google Play ranges describe a whole app and are not compared by name.
+  price("play-a",{channel:"google_play",priceKind:"range",amount:null,evidenceUrl:"https://play.google.com/store/apps/details?id=com.openai.chatgpt",verifiedAt:earlier}),
+  price("play-b",{channel:"google_play",priceKind:"range",amount:null,evidenceUrl:"https://play.google.com/store/apps/details?id=com.openai.chatgpt",verifiedAt:later}),
  ];
- assert.deepEqual(ids(dropSupersededWebQuotes(rows)),["in-new","de-new","in-usd","in-doc","in-20x","in-app-a","in-app-b"]);
+ assert.deepEqual(ids(dropSupersededQuotes(rows)),["in-new","de-new","in-usd","in-doc","in-20x","in-app","us-pro100","play-a","play-b"]);
  // Read at the same moment, one of the two is kept, and the same one in either order.
  const twins=[google("b",{evidenceUrl:page("in"),verifiedAt:later}),google("a",{evidenceUrl:page("in"),verifiedAt:later})];
- assert.deepEqual(ids(dropSupersededWebQuotes(twins)),["a"]);
- assert.deepEqual(ids(dropSupersededWebQuotes([...twins].reverse())),["a"]);
+ assert.deepEqual(ids(dropSupersededQuotes(twins)),["a"]);
+ assert.deepEqual(ids(dropSupersededQuotes([...twins].reverse())),["a"]);
 });
