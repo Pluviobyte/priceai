@@ -15,6 +15,7 @@ const sections: Record<string, HeaderSection> = {
   "official-api": "api",
   "api-transit": "transit",
   changes: "changes",
+  calculator: "calculator",
   guides: "guides",
   docs: "docs",
   "account-safety": "account-safety",

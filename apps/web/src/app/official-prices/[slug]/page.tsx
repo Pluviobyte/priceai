@@ -7,6 +7,7 @@ import { OFFICIAL_SUBSCRIPTION_PLAN_CATALOG } from "@price-radar/price-channels/
 import { regionDisplayName } from "@price-radar/price-channels/storefront-catalog";
 import { getCachedOfficialSubscriptionPrices, getOfficialSubscriptionPriceStatus, hasVerifiedSubscriptionBilling, sortCollectedSubscriptionPrices, type OfficialSubscriptionPrice } from "@/lib/public-pricing";
 import { summarizeOfficialRegions, type OfficialRegionSummary } from "@/lib/official-region-summary";
+import { formatChangePercent, formatOfficialAmount, getOfficialPriceChanges, OFFICIAL_CHANGE_WINDOW_DAYS } from "@/lib/official-price-changes";
 import { SiteFooter } from "../../site-footer";
 import { ChannelMark } from "../../channel-mark";
 
@@ -121,6 +122,10 @@ export default async function OfficialPriceDetailPage({ params }: { params: Prom
   const sorted = sortCollectedSubscriptionPrices(rows);
   const summary = summarizeOfficialRegions(rows);
   const versus = summary?.baseline && summary.differenceFromBaseline !== null && summary.lowest.countryCode !== "US" ? versusBaseline(summary.differenceFromBaseline) : null;
+  // The change list is an addition to the page: when it cannot be read the prices still show.
+  const planChanges = (await getOfficialPriceChanges().catch((error: unknown) => { console.error("official_price_changes_failed", error); return []; }))
+    .filter((change) => change.vendor.toLowerCase() === vendor && normalize(change.planCode) === planSlug);
+  const shownChanges = planChanges.slice(0, 6);
 
   return <div className="priceai-page priceai-official-detail-page">
 
@@ -144,6 +149,20 @@ export default async function OfficialPriceDetailPage({ params }: { params: Prom
           {summary.baseline && summary.lowest.countryCode !== "US" ? <div><dt>美国{channelNames[summary.baseline.channel] ?? ""}</dt><dd>≈ {yuan(Number(summary.baseline.cnyEstimate))}</dd><span>{originalPrice(summary.baseline)}</span><a href={`#quote-${summary.baseline.id}`}>查看这条报价　↓</a></div> : null}
           {summary.baseline && summary.lowest.countryCode !== "US" ? <div><dt>与美国相比</dt><dd>{versus ?? "持平"}</dd><span>{versus ? `每${summary.lowest.billingPeriod === "year" ? "年" : "月"}相差约 ${yuan(Math.abs(Number(summary.baseline.cnyEstimate) - Number(summary.lowest.cnyEstimate)))}` : "折算后与美国标价相同"}</span></div> : null}
         </dl>
+      </section> : null}
+
+      {shownChanges.length ? <section className="priceai-detail-changes" aria-labelledby="plan-changes-title">
+        <div>
+          <h2 id="plan-changes-title">近 {OFFICIAL_CHANGE_WINDOW_DAYS} 天标价变化</h2>
+          <p>同一地区、同一渠道前后两次采集到的原币金额不同，共 {planChanges.length} 条。日期是发现变化的那次采集；可能是调价，也可能是促销结束或含税口径调整。</p>
+          <Link href="/changes?scope=official">全部官方标价变化　›</Link>
+        </div>
+        <ul>{shownChanges.map((change) => <li key={change.id}>
+          <b>{regionName(change.countryCode)}<small>{channelNames[change.channel] ?? change.channel}</small></b>
+          <span><s>{formatOfficialAmount(change.currency, change.previousAmount)}</s>{formatOfficialAmount(change.currency, change.amount)}</span>
+          <em className={change.change < 0 ? "down" : "up"}>{formatChangePercent(change.change)}</em>
+          <time dateTime={change.observedAt.toISOString()}>{priceDate(change.observedAt)}</time>
+        </li>)}</ul>
       </section> : null}
 
       {rows.length ? <div className="priceai-detail-table-wrap"><table>

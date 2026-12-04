@@ -1793,6 +1793,8 @@ html[data-theme="dark"] .priceai-emotion-tag.purple { background: rgba(168, 85, 
   .priceai-product-hero h1 { font-size: 30px; }
   .priceai-product-heading, .priceai-product-guide { align-items: flex-start; flex-direction: column; padding-block: 18px; }
   .priceai-product-filters { overflow-x: auto; }
+  /* Two long landing-page links side by side were wider than a phone and scrolled the whole page sideways. */
+  .priceai-product-guide nav { flex-wrap: wrap; }
 }
 
 /* SEO document library ------------------------------------------------------ */
@@ -2010,4 +2012,151 @@ html[data-theme="dark"] .priceai-emotion-tag.purple { background: rgba(168, 85, 
   .account-content { padding: 24px 20px; }
   .account-info > div { grid-template-columns: 72px minmax(0,1fr); }
   .account-list li { gap: 12px; flex-wrap: wrap; }
+}
+
+/* Price changes: the offers / official switch, and the note under the official list. */
+.view-switch.change-scope { margin: 22px 0 0; }
+.change-identity span { color: var(--muted); font-size: 11px; }
+.change-footnote { max-width: 760px; margin: 14px 2px 0; color: var(--muted); font-size: 11px; line-height: 19px; }
+
+/* Official plan page: list prices that changed between two collections. */
+.priceai-detail-changes { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 24px; margin: 0 0 18px; padding: 20px 24px; border-radius: 8px; background: var(--color-panel); box-shadow: 0 0 0 1px var(--color-border-soft); }
+.priceai-detail-changes h2 { margin: 0 0 8px; color: var(--color-text-primary); font-size: 15px; font-weight: 650; }
+.priceai-detail-changes p { margin: 0 0 10px; color: var(--color-text-muted); font-size: 11px; line-height: 19px; }
+.priceai-detail-changes > div > a { color: var(--accent-deep); font-size: 11px; font-weight: 600; }
+.priceai-detail-changes ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.priceai-detail-changes li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; padding: 11px 14px; border-radius: 8px; background: var(--color-surface); }
+.priceai-detail-changes li b { color: var(--color-text-primary); font-size: 13px; }
+.priceai-detail-changes li b small { margin-left: 7px; color: var(--color-text-muted); font-size: 11px; font-weight: 400; }
+.priceai-detail-changes li span { grid-column: 1; color: var(--color-text-body); font-size: 12px; font-variant-numeric: tabular-nums; }
+.priceai-detail-changes li s { margin-right: 7px; color: var(--color-text-soft); }
+.priceai-detail-changes li em { grid-column: 2; grid-row: 1; justify-self: end; font-size: 12px; font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; }
+.priceai-detail-changes li em.up { color: oklch(52% 0.14 45); }
+.priceai-detail-changes li em.down { color: oklch(48% 0.12 155); }
+.priceai-detail-changes li time { grid-column: 2; grid-row: 2; justify-self: end; color: var(--color-text-soft); font-size: 11px; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) {
+  .priceai-detail-changes { grid-template-columns: 1fr; padding: 18px; }
+}
+
+/* Product page: thirty-day price trend and ways to follow the price. */
+:root { --trend-series-1: #257de0; --trend-series-2: #f47230; }
+html[data-theme="dark"] { --trend-series-1: #338ced; --trend-series-2: #e76624; }
+.priceai-follow { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 28px; margin-top: 24px; padding: 22px 24px; border-radius: 8px; background: var(--color-panel); box-shadow: 0 0 0 1px var(--color-border-soft); scroll-margin-top: 90px; }
+.priceai-follow h2 { margin: 0 0 8px; color: var(--color-text-primary); font-size: 16px; font-weight: 650; }
+.priceai-follow h3 { margin: 0 0 12px; color: var(--color-text-primary); font-size: 13px; font-weight: 650; }
+.priceai-follow-summary { margin: 0 0 14px; color: var(--color-text-body); font-size: 13px; line-height: 22px; }
+.priceai-follow-empty { margin: 0; color: var(--color-text-muted); font-size: 12px; line-height: 20px; }
+.priceai-follow-method { display: block; margin-top: 12px; color: var(--color-text-muted); font-size: 11px; line-height: 19px; }
+.priceai-follow-notify { padding-left: 24px; border-left: 1px solid var(--color-border-subtle); }
+.priceai-follow-notify p { margin: 0 0 14px; }
+.priceai-follow-notify p a { display: block; color: var(--accent-deep); font-size: 12px; font-weight: 600; }
+.priceai-follow-notify p span { display: block; margin-top: 3px; color: var(--color-text-muted); font-size: 11px; line-height: 18px; }
+.priceai-trend-chart { min-width: 0; max-width: 720px; }
+.priceai-trend-legend { display: flex; gap: 18px; margin: 0 0 6px; padding: 0; list-style: none; color: var(--color-text-body); font-size: 12px; }
+.priceai-trend-legend li { display: inline-flex; align-items: center; gap: 7px; }
+.priceai-trend-legend i, .priceai-trend-tooltip i { width: 14px; height: 2px; border-radius: 1px; flex: none; }
+.priceai-trend-chart i.series-1 { background: var(--trend-series-1); }
+.priceai-trend-chart i.series-2 { background: var(--trend-series-2); }
+.priceai-trend-plot { position: relative; }
+.priceai-trend-plot svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; cursor: crosshair; outline: none; border-radius: 6px; }
+.priceai-trend-plot svg:focus-visible { box-shadow: 0 0 0 2px var(--color-primary); }
+.priceai-trend-plot .grid { stroke: var(--color-border-subtle); stroke-width: 1; }
+.priceai-trend-plot .crosshair { stroke: var(--color-text-soft); stroke-width: 1; }
+.priceai-trend-plot .tick { fill: var(--color-text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.priceai-trend-plot .end-label { fill: var(--color-text-primary); font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.priceai-trend-plot .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.priceai-trend-plot .line.series-1 { stroke: var(--trend-series-1); }
+.priceai-trend-plot .line.series-2 { stroke: var(--trend-series-2); }
+.priceai-trend-plot .dot { stroke: var(--color-panel); stroke-width: 2; }
+.priceai-trend-plot .dot.series-1 { fill: var(--trend-series-1); }
+.priceai-trend-plot .dot.series-2 { fill: var(--trend-series-2); }
+.priceai-trend-tooltip { position: absolute; top: 8px; z-index: 2; min-width: 150px; margin-left: 12px; padding: 9px 11px; border-radius: 8px; color: var(--color-text-body); background: var(--color-surface-raised); box-shadow: 0 0 0 1px var(--color-border-soft), 0 8px 24px oklch(20% 0.03 257 / 14%); pointer-events: none; }
+.priceai-trend-tooltip.is-flipped { margin-left: -12px; transform: translateX(-100%); }
+.priceai-trend-tooltip time { display: block; margin-bottom: 5px; color: var(--color-text-muted); font-size: 11px; }
+.priceai-trend-tooltip p { display: flex; align-items: center; gap: 7px; margin: 3px 0 0; white-space: nowrap; }
+.priceai-trend-tooltip b { color: var(--color-text-primary); font-size: 13px; font-variant-numeric: tabular-nums; }
+.priceai-trend-tooltip span { color: var(--color-text-muted); font-size: 11px; }
+.priceai-trend-table { margin-top: 8px; color: var(--color-text-muted); font-size: 11px; }
+.priceai-trend-table summary { width: fit-content; cursor: pointer; color: var(--accent-deep); font-weight: 600; }
+.priceai-trend-table table { margin-top: 8px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.priceai-trend-table th, .priceai-trend-table td { padding: 4px 14px 4px 0; text-align: left; font-weight: 400; border-bottom: 1px solid var(--color-border-subtle); }
+.priceai-trend-table thead th { color: var(--color-text-soft); }
+.priceai-alert-form { display: grid; gap: 9px; margin-bottom: 16px; }
+.priceai-alert-form label { display: grid; gap: 4px; }
+.priceai-alert-form label span { color: var(--color-text-muted); font-size: 11px; }
+.priceai-alert-form input, .priceai-alert-form select { width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--color-border); border-radius: 6px; color: var(--color-text-primary); background: var(--color-surface-raised); font-size: 12px; }
+.priceai-alert-form button { height: 36px; border: 0; border-radius: 6px; color: var(--color-text-on-primary); background: var(--color-primary); font-size: 12px; font-weight: 650; cursor: pointer; }
+.priceai-alert-form button:disabled { opacity: 0.6; cursor: default; }
+.priceai-alert-form small { color: var(--color-text-muted); font-size: 11px; line-height: 18px; }
+.priceai-alert-form small.is-error { color: oklch(50% 0.16 28); }
+.priceai-alert-trap { position: absolute; left: -9999px; width: 1px !important; height: 1px !important; opacity: 0; }
+.priceai-alert-done { margin: 0 0 16px; padding: 10px 12px; border-radius: 6px; color: var(--color-text-body); background: var(--accent-soft); font-size: 12px; line-height: 20px; }
+html[data-theme="dark"] .priceai-detail-changes li em.up { color: oklch(78% 0.12 60); }
+html[data-theme="dark"] .priceai-detail-changes li em.down { color: oklch(80% 0.12 155); }
+html[data-theme="dark"] .priceai-alert-form small.is-error { color: oklch(76% 0.13 28); }
+@media (max-width: 860px) {
+  .priceai-follow { grid-template-columns: 1fr; gap: 20px; padding: 18px; }
+  .priceai-follow-notify { padding: 18px 0 0; border-left: 0; border-top: 1px solid var(--color-border-subtle); }
+}
+
+/* Calculator: subscription against pay-as-you-go API. */
+.priceai-calc-hero { max-width: 760px; margin: 18px 0 26px; }
+.priceai-calc-hero > span { color: var(--accent-deep); font-size: 12px; font-weight: 700; }
+.priceai-calc-hero h1 { margin: 12px 0 10px; color: var(--color-text-primary); font: 600 36px/46px "Songti SC", STSong, SimSun, Georgia, serif; }
+.priceai-calc-hero p { margin: 0; color: var(--color-text-muted); font-size: 14px; line-height: 24px; }
+.priceai-calc-tabs { display: inline-flex; gap: 4px; margin-bottom: 14px; padding: 4px; border-radius: 999px; background: var(--color-surface); }
+.priceai-calc-tabs button, .priceai-calc-presets button { height: 34px; padding: 0 16px; border: 0; border-radius: 999px; color: var(--color-text-muted); background: transparent; font-size: 13px; cursor: pointer; }
+.priceai-calc-tabs button.is-active { color: var(--color-nav-active-text); background: var(--color-nav-active); }
+.priceai-calc-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); gap: 16px; }
+.priceai-calc-inputs, .priceai-calc-result { padding: 22px 24px; border-radius: 8px; background: var(--color-panel); box-shadow: 0 0 0 1px var(--color-border-soft); }
+.priceai-calc-inputs { display: grid; gap: 14px; align-content: start; }
+.priceai-calc-inputs label { display: grid; gap: 5px; }
+.priceai-calc-inputs label span { color: var(--color-text-muted); font-size: 12px; }
+.priceai-calc-inputs input, .priceai-calc-inputs select { width: 100%; height: 38px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: 6px; color: var(--color-text-primary); background: var(--color-surface-raised); font-size: 14px; font-variant-numeric: tabular-nums; }
+.priceai-calc-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.priceai-calc-presets button { height: 32px; padding: 0 14px; background: var(--color-surface); font-size: 12px; }
+.priceai-calc-presets button.is-active { color: var(--accent-deep); background: var(--accent-soft); font-weight: 650; }
+.priceai-calc-assumption { margin: -4px 0 0; color: var(--color-text-muted); font-size: 12px; line-height: 20px; }
+.priceai-calc-result { display: flex; flex-direction: column; }
+.priceai-calc-result > span { color: var(--color-text-muted); font-size: 12px; }
+.priceai-calc-result strong { margin: 6px 0 2px; color: var(--color-text-primary); font-size: 40px; line-height: 48px; font-variant-numeric: tabular-nums; }
+.priceai-calc-result em { color: var(--color-text-muted); font-size: 12px; font-style: normal; }
+.priceai-calc-result dl { margin: 18px 0 14px; padding-top: 14px; border-top: 1px solid var(--color-border-subtle); display: grid; gap: 8px; }
+.priceai-calc-result dl div { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.priceai-calc-result dt { color: var(--color-text-muted); }
+.priceai-calc-result dd { margin: 0; color: var(--color-text-primary); font-weight: 600; }
+.priceai-calc-result small { margin-top: auto; color: var(--color-text-muted); font-size: 11px; line-height: 19px; }
+.priceai-calc-result small a { margin-left: 6px; color: var(--accent-deep); font-weight: 600; white-space: nowrap; }
+.priceai-calc-table-wrap { margin-top: 16px; overflow-x: auto; border-radius: 8px; background: var(--color-panel); box-shadow: 0 0 0 1px var(--color-border-soft); }
+.priceai-calc-table { width: 100%; min-width: 720px; border-collapse: collapse; }
+.priceai-calc-table th, .priceai-calc-table td { padding: 14px 18px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--color-border-subtle); }
+.priceai-calc-table tbody tr:last-child th, .priceai-calc-table tbody tr:last-child td { border-bottom: 0; }
+.priceai-calc-table thead th { color: var(--color-text-muted); font-size: 11px; font-weight: 500; }
+.priceai-calc-table tbody th a { color: var(--color-text-primary); font-size: 14px; font-weight: 650; }
+.priceai-calc-table b { display: block; color: var(--color-text-primary); font-size: 14px; font-variant-numeric: tabular-nums; }
+.priceai-calc-table small { display: block; margin-top: 3px; color: var(--color-text-muted); font-size: 11px; line-height: 18px; }
+.priceai-calc-table td.is-api b::before, .priceai-calc-table td.is-subscription b::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; vertical-align: 1px; }
+.priceai-calc-table td.is-api b::before { background: var(--trend-series-1); }
+.priceai-calc-table td.is-subscription b::before { background: var(--trend-series-2); }
+.priceai-calc-notes { margin-top: 28px; max-width: 860px; }
+.priceai-calc-notes h2 { margin: 0 0 12px; color: var(--color-text-primary); font-size: 18px; font-weight: 650; }
+.priceai-calc-notes ul { display: grid; gap: 10px; margin: 0 0 16px; padding: 0; list-style: none; }
+.priceai-calc-notes li { color: var(--color-text-body); font-size: 13px; line-height: 23px; }
+.priceai-calc-notes li a, .priceai-calc-notes small a { color: var(--accent-deep); font-weight: 600; }
+.priceai-calc-notes small { color: var(--color-text-muted); font-size: 11px; line-height: 19px; }
+@media (max-width: 860px) {
+  .priceai-calc-grid { grid-template-columns: 1fr; }
+  .priceai-calc-hero h1 { font-size: 28px; line-height: 38px; }
+  .priceai-calc-tabs { max-width: 100%; overflow-x: auto; }
+}
+/* On a phone the verdict is the column people came for; a sideways-scrolling table hides it. */
+@media (max-width: 640px) {
+  .priceai-calc-table { min-width: 0; }
+  .priceai-calc-table, .priceai-calc-table tbody { display: block; }
+  .priceai-calc-table thead { display: none; }
+  .priceai-calc-table tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; padding: 16px 18px; border-bottom: 1px solid var(--color-border-subtle); }
+  .priceai-calc-table tbody tr:last-child { border-bottom: 0; }
+  .priceai-calc-table tbody th, .priceai-calc-table tbody td { padding: 0; border-bottom: 0; }
+  .priceai-calc-table tbody th, .priceai-calc-table tbody td:last-child { grid-column: 1 / -1; }
+  .priceai-calc-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 3px; color: var(--color-text-muted); font-size: 11px; }
 }

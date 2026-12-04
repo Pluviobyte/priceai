@@ -17,6 +17,7 @@ export type HeaderSection =
   | "transit"
   | "channels"
   | "changes"
+  | "calculator"
   | "submit"
   | "methodology"
   | "status"
@@ -63,6 +64,7 @@ const PURCHASE_GROUPS: readonly NavGroup[] = ([
 
 const RESEARCH_LINKS: readonly NavLink[] = [
   { key: "changes", label: "异动", href: "/changes", note: "降价、补货与售罄" },
+  { key: "calculator", label: "订阅还是 API", href: "/calculator", note: "按用量算哪种更省" },
   { key: "guides", label: "本站指南", href: "/guides", note: "买前必读与购买路径" },
   { key: "docs", label: "精选文档", href: "/docs", note: "价格研究、购买说明与方法" },
   { key: "account-safety", label: "防封指南", href: "/account-safety", note: "待上线" },
