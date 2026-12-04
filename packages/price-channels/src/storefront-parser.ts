@@ -327,7 +327,9 @@ export interface AppStoreListingParse {
 
 /**
  * 优先读取 Apple 页面内嵌的 `serialized-server-data` JSON：内购列表是 `$kind: "Annotation"`
- * 且 `items_V3` 含 `textPair` 的块，`leadingText` 为内购名，`trailingText` 为本币标价。
+ * 且 `items` 含 `textPair` 的块，`leadingText` 为内购名，`trailingText` 为本币标价。
+ * 这个字段在 2026-10-02 之前叫 `items_V3`；Apple 改名后解析器仍报告“读到了 JSON”，
+ * 却一条内购也没有，所有套餐都被记成“未列出”，两个月没有采到价格。两个名字都认。
  * JSON 缺失时回退到相邻 span 解析并标明解析器。
  */
 export function parseAppStoreListings(html: string, currency: string): AppStoreListingParse {
@@ -346,7 +348,7 @@ export function parseAppStoreListings(html: string, currency: string): AppStoreL
         }
         if (!node || typeof node !== "object") continue;
         const record = node as Record<string, unknown>;
-        const items = record.items_V3;
+        const items = Array.isArray(record.items) ? record.items : record.items_V3;
         if (record.$kind === "Annotation" && Array.isArray(items)) {
           const pairs = items.filter((item): item is { leadingText: string; trailingText: string } =>
             Boolean(item) && typeof item === "object" && (item as Record<string, unknown>).$kind === "textPair"

@@ -63,6 +63,31 @@ test("reads App Store in-app purchases from the serialized JSON block before the
   assert.deepEqual(parsed.listings.map((listing) => [listing.rawPlanName, listing.amount]), [["Claude Pro - Monthly", 3000], ["Claude Max 5x - Monthly", 20000], ["Claude Pro - Annual", 35000]]);
 });
 
+test("reads the in-app purchase list under the field name Apple uses since 2026-10-02", () => {
+  // Shape of apps.apple.com/us/app/id6448311069 on 2026-12-04: `items`, no longer `items_V3`.
+  const html = `<script type="application/json" id="serialized-server-data">${JSON.stringify({
+    data: [{ intent: { storefront: "us" }, data: { shelfMapping: { information: { items: [
+      { $kind: "Annotation", title: "Seller", summary: "OpenAI OpCo, LLC", shouldAlwaysPresentExpanded: false },
+      { $kind: "Annotation", title: "Languages", summary: "English", items: [{ $kind: "linkableText", text: "English" }] },
+      { $kind: "Annotation", title: "In-App Purchases", summary: "Yes", items: [
+        { $kind: "textPair", leadingText: "ChatGPT Plus", trailingText: "$19.99" },
+        { $kind: "textPair", leadingText: "ChatGPT Go", trailingText: "$8.00" },
+        { $kind: "textPair", leadingText: "ChatGPT Pro 100", trailingText: "$100.00" },
+        { $kind: "textPair", leadingText: "100 Credits", trailingText: "$4.00" },
+        { $kind: "textPair", leadingText: "ChatGPT Plus", trailingText: "$200.00" },
+        { $kind: "button", action: { title: "Learn More" } },
+      ] },
+    ] } } } }],
+  })}</script>`;
+  const parsed = parseAppStoreListings(html, "USD");
+  assert.deepEqual([parsed.parser, parsed.storefront, parsed.annotationCount], ["serialized_json", "us", 1]);
+  assert.deepEqual(parsed.listings.map((listing) => [listing.rawPlanName, listing.amount]),
+    [["ChatGPT Plus", 19.99], ["ChatGPT Go", 8], ["ChatGPT Pro 100", 100], ["100 Credits", 4], ["ChatGPT Plus", 200]]);
+  // "ChatGPT Plus" is listed at two prices, so it stays ambiguous; the renamed Pro tier is read.
+  assert.equal(resolveAppStoreListing(parsed.listings, "ChatGPT Pro 100").listing?.amount, 100);
+  assert.equal(resolveAppStoreListing(parsed.listings, "ChatGPT Plus", { mustBeLessThanPlanName: "ChatGPT Pro 100" }).status, "ambiguous_sku");
+});
+
 test("falls back to the legacy span parser and reports when nothing parses", () => {
   const legacy = parseAppStoreListings("<div><span>ChatGPT Go</span> <span>₹ 399</span></div>", "INR");
   assert.equal(legacy.parser, "legacy_span");

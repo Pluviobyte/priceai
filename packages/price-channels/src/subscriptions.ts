@@ -179,23 +179,30 @@ const APP_STORE_TARGETS: readonly AppStoreTarget[] = [
   {
     appId: "6448311069",
     vendor: "openai",
-    knownPlanNames: ["ChatGPT Go", "ChatGPT Plus", "ChatGPT Pro 5x", "ChatGPT Pro 20x"],
+    // The store renamed the Pro products after their dollar tier between 2026-09-29 and 10-01:
+    // "ChatGPT Pro 5x" became "ChatGPT Pro 100", "ChatGPT Pro 20x" became "ChatGPT Pro 200".
+    knownPlanNames: ["ChatGPT Go", "ChatGPT Plus", "ChatGPT Pro 100", "ChatGPT Pro 200", "ChatGPT Pro 500"],
     aliases: [
       { rawPlanName: "ChatGPT Go", planCode: "chatgpt-go-monthly" },
-      { rawPlanName: "ChatGPT Plus", planCode: "chatgpt-plus-monthly", mustBeLessThanPlanName: "ChatGPT Pro 5x" },
-      { rawPlanName: "ChatGPT Pro 5x", planCode: "chatgpt-pro-5x-monthly" },
-      { rawPlanName: "ChatGPT Pro 20x", planCode: "chatgpt-pro-20x-monthly" },
+      { rawPlanName: "ChatGPT Plus", planCode: "chatgpt-plus-monthly", mustBeLessThanPlanName: "ChatGPT Pro 100" },
+      { rawPlanName: "ChatGPT Pro 100", planCode: "chatgpt-pro-5x-monthly" },
+      { rawPlanName: "ChatGPT Pro 200", planCode: "chatgpt-pro-20x-monthly" },
+      { rawPlanName: "ChatGPT Pro 500", planCode: "chatgpt-pro-500-monthly" },
     ],
   },
   {
     appId: "6473753684",
     vendor: "anthropic",
-    knownPlanNames: ["Claude Pro - Monthly", "Claude Pro - Annual", "Claude Max 5x - Monthly", "Claude Max 20x - Monthly"],
+    // Anthropic now sells the $100 plan as "Max" and the $200 plan as "Ultra" (claude.com/pricing,
+    // read 2026-12-04; its Ultra button still links to plan=max_20x). The store products followed:
+    // "Claude Max 5x - Monthly" became "Claude Max - Monthly", "Claude Max 20x - Monthly" became
+    // "Claude Ultra - Monthly". The plan codes keep their old names.
+    knownPlanNames: ["Claude Pro - Monthly", "Claude Pro - Annual", "Claude Max - Monthly", "Claude Ultra - Monthly"],
     aliases: [
       { rawPlanName: "Claude Pro - Monthly", planCode: "claude-pro-monthly" },
       { rawPlanName: "Claude Pro - Annual", planCode: "claude-pro-annual" },
-      { rawPlanName: "Claude Max 5x - Monthly", planCode: "claude-max-5x-monthly" },
-      { rawPlanName: "Claude Max 20x - Monthly", planCode: "claude-max-20x-monthly" },
+      { rawPlanName: "Claude Max - Monthly", planCode: "claude-max-5x-monthly" },
+      { rawPlanName: "Claude Ultra - Monthly", planCode: "claude-max-20x-monthly" },
     ],
   },
   {
