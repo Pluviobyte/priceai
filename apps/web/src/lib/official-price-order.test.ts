@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildHomeBaseline } from "./home-snapshot";
-import { applyCurrentCnyRates, selectCollectedSubscriptionMinimum, sortCollectedSubscriptionPrices, type CurrentCnyRate, type OfficialSubscriptionPrice } from "./public-pricing";
+import { applyCurrentCnyRates, dropSupersededWebQuotes, selectCollectedSubscriptionMinimum, sortCollectedSubscriptionPrices, type CurrentCnyRate, type OfficialSubscriptionPrice } from "./public-pricing";
 
 // Amounts and stored conversions below are production records from 2026-09-23.
 const now = new Date();
@@ -103,4 +103,28 @@ test("the homepage floor names the official site when an app store charges the s
  ],rates({USD:"6.7000785"})),[]).find(r=>r.slug==="supergrok")!;
  assert.match(grok.officialFloor!.note,/美国 官网 USD 30/);
  assert.equal(grok.officialFloor?.cny,201.002355);
+});
+
+test("a source page stored under two names is listed once, as its latest reading",()=>{
+ // Google AI Ultra 5x on 2026-12-04, after Google dropped the footnote marker from the plan name.
+ const page=(country:string)=>`https://gemini.google/${country}/subscriptions/?hl=en`;
+ const google=(id:string,fields:Partial<OfficialSubscriptionPrice>)=>price(id,{vendor:"google",planCode:"google-ai-ultra-5x-monthly",...fields});
+ const earlier=new Date("2026-12-03T23:07:22Z"),later=new Date("2026-12-04T01:28:24Z");
+ const rows=[
+  google("in-old",{countryCode:"IN",currency:"INR",amount:"6500",rawPlanName:"Google AI Ultra 1",evidenceUrl:page("in"),verifiedAt:earlier}),
+  google("in-new",{countryCode:"IN",currency:"INR",amount:"6500",rawPlanName:"Google AI Ultra",evidenceUrl:page("in"),verifiedAt:later}),
+  google("de-new",{countryCode:"DE",currency:"EUR",amount:"99.99",rawPlanName:"Google AI Ultra",evidenceUrl:page("de"),verifiedAt:later}),
+  google("de-old",{countryCode:"DE",currency:"EUR",amount:"94.99",rawPlanName:"Google AI Ultra 1",evidenceUrl:page("de"),verifiedAt:earlier}),
+  // A different currency, another page, another plan and the app stores are separate quotes.
+  google("in-usd",{countryCode:"IN",currency:"USD",amount:"99.99",evidenceUrl:page("in"),verifiedAt:earlier}),
+  google("in-doc",{countryCode:"IN",currency:"INR",amount:"6500",evidenceUrl:"https://one.google.com/about/plans",verifiedAt:earlier}),
+  google("in-20x",{planCode:"google-ai-ultra-monthly",countryCode:"IN",currency:"INR",amount:"19500",evidenceUrl:page("in"),verifiedAt:earlier}),
+  google("in-app-a",{channel:"app_store",countryCode:"IN",currency:"INR",amount:"6500",evidenceUrl:"https://apps.apple.com/in/app/id1",verifiedAt:earlier}),
+  google("in-app-b",{channel:"app_store",countryCode:"IN",currency:"INR",amount:"7000",evidenceUrl:"https://apps.apple.com/in/app/id1",verifiedAt:later}),
+ ];
+ assert.deepEqual(ids(dropSupersededWebQuotes(rows)),["in-new","de-new","in-usd","in-doc","in-20x","in-app-a","in-app-b"]);
+ // Read at the same moment, one of the two is kept, and the same one in either order.
+ const twins=[google("b",{evidenceUrl:page("in"),verifiedAt:later}),google("a",{evidenceUrl:page("in"),verifiedAt:later})];
+ assert.deepEqual(ids(dropSupersededWebQuotes(twins)),["a"]);
+ assert.deepEqual(ids(dropSupersededWebQuotes([...twins].reverse())),["a"]);
 });

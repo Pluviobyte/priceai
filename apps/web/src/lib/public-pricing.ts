@@ -121,6 +121,25 @@ function hasComparableCny(row: OfficialSubscriptionPrice): boolean {
     && row.cnyEstimate !== null && Number.isFinite(Number(row.cnyEstimate)) && Number(row.cnyEstimate) >= 0;
 }
 
+/**
+ * A source page read under two names is one quote. On 2026-12-04 Google dropped the footnote marker
+ * from its plan names ("Google AI Ultra 1" became "Google AI Ultra"); the collector keys a record on
+ * that name, so every region was stored a second time and listed twice. Of the official-site
+ * records sharing a plan, country, currency and evidence page, keep the most recently verified.
+ * Store records are left alone: one store page legitimately lists several products of a plan.
+ */
+export function dropSupersededWebQuotes<T extends Pick<OfficialSubscriptionPrice, "id" | "vendor" | "planCode" | "channel" | "countryCode" | "currency" | "evidenceUrl" | "verifiedAt">>(rows: readonly T[]): T[] {
+  const newest = new Map<string, T>();
+  const key = (row: T) => [row.vendor, row.planCode, row.countryCode, row.currency, row.evidenceUrl].join("\u0000");
+  const time = (row: T) => new Date(row.verifiedAt).getTime() || 0;
+  for (const row of rows) {
+    if (row.channel !== "web") continue;
+    const kept = newest.get(key(row));
+    if (!kept || time(row) > time(kept) || (time(row) === time(kept) && row.id < kept.id)) newest.set(key(row), row);
+  }
+  return rows.filter((row) => row.channel !== "web" || newest.get(key(row)) === row);
+}
+
 export interface CurrentCnyRate { rate: string; effectiveDate: string; sourceUrl: string }
 
 /**
@@ -322,7 +341,7 @@ export async function getOfficialSubscriptionPrices(checksPromise = getOfficialS
                p.cny_estimate nulls last,p.channel,p.country_code`,
   ), checksPromise, ratesPromise]);
   const statusIndex = new Map(checks.map(check => [`${check.vendor}:${check.planCode}:${check.channel}:${check.countryCode}`, check.status]));
-  const prices = applyCurrentCnyRates(rows.map((row) => ({
+  const prices = applyCurrentCnyRates(dropSupersededWebQuotes(rows.map((row) => ({
     id: row.id, vendor: row.vendor, planCode: row.plan_code, planName: row.plan_name,
     billingPeriod: row.billing_period, channel: row.channel, countryCode: row.country_code,
     currency: row.currency, priceKind: row.price_kind, amount: row.amount,
@@ -331,7 +350,7 @@ export async function getOfficialSubscriptionPrices(checksPromise = getOfficialS
     evidenceUrl: row.evidence_url, verifiedAt: row.verified_at, evidence: row.evidence,
     exchangeRateDate: row.exchange_rate_date, exchangeRateUrl: row.exchange_rate_url,
     historyCount: Number(row.history_count), collectionStatus: statusIndex.get(`${row.vendor}:${row.plan_code}:${row.channel}:${row.country_code}`) ?? null,
-  })), rates);
+  }))), rates);
   return prices.map(row => ({ ...row, billingVerified: hasVerifiedSubscriptionBilling(row),
     evidenceStatus: getOfficialSubscriptionPriceStatus(row),
     eligibleForComparison: row.priceKind === "exact" && isFreshOfficialSubscriptionPrice(row) && hasCurrentCnyEstimate(row),
