@@ -1,4 +1,4 @@
-import { parseEcbCnyRates, parseMarketCnyRates } from "@price-radar/price-channels/exchange-rates";
+import { MAX_ECB_RATE_AGE_DAYS, parseEcbCnyRates, parseMarketCnyRates } from "@price-radar/price-channels/exchange-rates";
 import { createHash } from "node:crypto";
 import {
   exchangeRateSnapshots,
@@ -587,8 +587,8 @@ async function fetchPage(
   }
 }
 
-async function fetchText(url: string): Promise<string> {
-  const page = await fetchPage(url, { timeoutMs: 8_000 });
+async function fetchText(url: string, options: { timeoutMs?: number; attempts?: number } = {}): Promise<string> {
+  const page = await fetchPage(url, { timeoutMs: options.timeoutMs ?? 8_000, ...(options.attempts ? { attempts: options.attempts } : {}) });
   if (page.status < 200 || page.status >= 300) throw new Error(`price_source_http_${page.status}`);
   return page.text;
 }
@@ -1083,6 +1083,21 @@ export async function collectOpenAiCheckoutConfigs(
 // 汇率与总入口
 // ---------------------------------------------------------------------------
 
+const ECB_RATE_SOURCE_NAME = "European Central Bank reference rates";
+
+/** Earliest ECB reference date still accepted as current, as a `YYYY-MM-DD` string. */
+export function ecbRateCutoff(now: Date): string {
+  return new Date(now.getTime() - MAX_ECB_RATE_AGE_DAYS * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Currencies with a stored ECB rate that is still within the accepted age. */
+async function storedEcbRateCount(database: Database, now: Date): Promise<number> {
+  const rows = await database.selectDistinct({ currency: exchangeRateSnapshots.baseCurrency }).from(exchangeRateSnapshots)
+    .where(and(eq(exchangeRateSnapshots.sourceName, ECB_RATE_SOURCE_NAME), eq(exchangeRateSnapshots.quoteCurrency, "CNY"),
+      gte(exchangeRateSnapshots.effectiveDate, ecbRateCutoff(now))));
+  return rows.length;
+}
+
 export async function refreshEcbCnyRates(database: Database): Promise<number> {
   const currencies = [...new Set([
     "CNY",
@@ -1091,7 +1106,9 @@ export async function refreshEcbCnyRates(database: Database): Promise<number> {
   ])].filter((currency) => currency !== "EUR" && (currency === "CNY" || ECB_REFERENCE_CURRENCIES.has(currency))).sort();
   const startYear = new Date().getUTCFullYear() - 1;
   const sourceUrl = `https://data-api.ecb.europa.eu/service/data/EXR/D.${currencies.join("+")}.EUR.SP00.A?format=csvdata&startPeriod=${startYear}-01-01`;
-  const csv = await fetchText(sourceUrl);
+  // A new connection to the ECB often takes six seconds or more from the production host, so the
+  // default eight-second limit failed about one sweep in three.
+  const csv = await fetchText(sourceUrl, { timeoutMs: 30_000, attempts: 3 });
   const rows = parseEcbCnyRates(csv).map(row => ({
     baseCurrency: row.currency, quoteCurrency: "CNY" as const,
     rate: row.rate, effectiveDate: row.effectiveDate,
@@ -1102,10 +1119,10 @@ export async function refreshEcbCnyRates(database: Database): Promise<number> {
       ...row,
       rate: row.rate.toFixed(10),
       sourceUrl,
-      sourceName: "European Central Bank reference rates",
+      sourceName: ECB_RATE_SOURCE_NAME,
     }).onConflictDoUpdate({
       target: [exchangeRateSnapshots.baseCurrency, exchangeRateSnapshots.quoteCurrency, exchangeRateSnapshots.effectiveDate],
-      set: { rate: row.rate.toFixed(10), sourceUrl, sourceName: "European Central Bank reference rates", capturedAt: new Date() },
+      set: { rate: row.rate.toFixed(10), sourceUrl, sourceName: ECB_RATE_SOURCE_NAME, capturedAt: new Date() },
     });
   }
   return rows.length;
@@ -1167,8 +1184,16 @@ export async function refreshOfficialSubscriptionChannels(
   const verifiedAt = new Date();
   const report = (source: string, error: unknown) => options.onError?.(source, error);
   let exchangeRates = 0;
-  try { exchangeRates = await refreshEcbCnyRates(database); } catch (error) { report("ecb", error); }
-  options.onProgress?.("exchange_rates", {count: exchangeRates});
+  try {
+    exchangeRates = await refreshEcbCnyRates(database);
+    options.onProgress?.("exchange_rates", {count: exchangeRates});
+  } catch (error) {
+    // The ECB publishes once a day and stored rates stay valid for a week, so one unreachable
+    // request does not fail the sweep. It does when no stored rate is recent enough to convert with.
+    const stored = await storedEcbRateCount(database, verifiedAt).catch(() => 0);
+    if (stored > 0) exchangeRates = stored; else report("ecb", error);
+    options.onProgress?.("exchange_rates", {count: exchangeRates, reusedStored: stored > 0, error: error instanceof Error ? error.message : String(error)});
+  }
   const seededPrices = await seedVerifiedSubscriptionPrices(database);
   const verifiedWebPrices = await verifyOfficialWebPrices(database, verifiedAt, options.fetchDocuments);
   let google: GoogleWebCollectionResult = { prices: 0, countries: 0, monthlyAmounts: new Map() };

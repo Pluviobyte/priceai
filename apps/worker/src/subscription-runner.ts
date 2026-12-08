@@ -5,8 +5,16 @@ import { refreshOfficialSubscriptionChannels, type SubscriptionRefreshOptions } 
 
 const LOCK = 7410318;
 const KIND = "official_subscription_refresh";
-export function sweepIsDue(lastSuccess: Date | null, lastAttempt: Date | null, now: number, interval: number): boolean {
-  if (lastSuccess && now - lastSuccess.getTime() < interval) return false;
+/**
+ * Sweep outcomes that count as the day's sweep. A partial sweep collected every source and only
+ * some individual checks failed; a few of those fail on every run, so repeating the whole sweep
+ * each hour re-requested every storefront about twenty times a day without changing the outcome.
+ * A failed sweep (a whole source missing) is still retried after an hour.
+ */
+export const COMPLETED_SWEEP_STATUSES = ["success", "partial"] as const;
+
+export function sweepIsDue(lastCompleted: Date | null, lastAttempt: Date | null, now: number, interval: number): boolean {
+  if (lastCompleted && now - lastCompleted.getTime() < interval) return false;
   return !lastAttempt || now - lastAttempt.getTime() >= 60 * 60_000;
 }
 
@@ -24,8 +32,8 @@ export async function runSubscriptionSweep(databaseUrl: string, options: Subscri
     // No live runner can hold this kind once we own its lock. Recover interrupted executions.
     await client.query("update operator_job_requests set status='failed',finished_at=now(),error_message='worker interrupted before completion' where kind=$1 and status='running'", [KIND]);
     const pending = (await client.query("select id from operator_job_requests where kind=$1 and status='pending' order by created_at limit 1", [KIND])).rows[0];
-    const times = (await client.query("select max(finished_at) filter(where status='success' and result->>'scope'='full') as success, max(finished_at) filter(where result->>'scope'='full') as attempt from operator_job_requests where kind=$1", [KIND])).rows[0];
-    if (!options.force && !pending && !sweepIsDue(times.success, times.attempt, Date.now(), options.intervalMs ?? 86_400_000)) return { status: "skipped", reason: "not_due" };
+    const times = (await client.query("select max(finished_at) filter(where status=any($2::text[]) and result->>'scope'='full') as completed, max(finished_at) filter(where result->>'scope'='full') as attempt from operator_job_requests where kind=$1", [KIND, [...COMPLETED_SWEEP_STATUSES]])).rows[0];
+    if (!options.force && !pending && !sweepIsDue(times.completed, times.attempt, Date.now(), options.intervalMs ?? 86_400_000)) return { status: "skipped", reason: "not_due" };
     requestId = pending?.id ?? (await client.query("insert into operator_job_requests(kind,status,requested_by,reason) values($1,'pending','dokploy-worker','daily full subscription sweep') returning id", [KIND])).rows[0].id;
     const startedAt = (await client.query("update operator_job_requests set status='running',started_at=now(),finished_at=null where id=$1 returning started_at", [requestId])).rows[0].started_at;
     const errors: string[] = [];

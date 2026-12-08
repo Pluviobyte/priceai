@@ -2,6 +2,7 @@ import { createDatabase } from "@price-radar/database";
 import { writeFile } from "node:fs/promises";
 import { setTimeout } from "node:timers/promises";
 import { S3JsonObjectStore } from "@price-radar/object-storage";
+import { pruneExpiredSnapshots } from "@price-radar/pipeline/snapshot-retention";
 import { runChannelCycle } from "./channel-cycle.js";
 import { readWorkerConfig } from "./config.js";
 import { createCollectorRegistry } from "./registry.js";
@@ -34,6 +35,31 @@ const heartbeat = () => Promise.all([
 const timer = setInterval(() => { void heartbeat(); }, 30_000);
 await heartbeat();
 console.log(JSON.stringify({ event: "channel_worker_started", tickMs: config.channelWorkerTickMs, discovery: config.sourceDiscoveryEnabled, vettingBatch: config.candidateVettingBatch, crawlBatch: config.channelCrawlBatch, platformConcurrency: config.channelPlatformConcurrency }));
+/**
+ * Snapshot retention runs beside the channel cycle on its own clock: a small batch every minute
+ * while expired versions remain, then a look every fifteen minutes. It gives way to a running
+ * publication and never holds the publication lock for longer than one batch.
+ */
+const retention = (async () => {
+  if (!config.snapshotRetentionEnabled) return;
+  let waitMs = 120_000;
+  while (!stopping) {
+    await setTimeout(waitMs, undefined, { signal: idle.signal }).catch(() => undefined);
+    if (stopping) break;
+    try {
+      const result = await pruneExpiredSnapshots(database.db, {
+        denseHours: config.snapshotRetentionDenseHours,
+        checkpointDays: config.snapshotRetentionCheckpointDays,
+        maxRows: config.snapshotRetentionRunRows,
+      });
+      if (result.deletedRows || result.prunedGenerations) console.log(JSON.stringify({ event: "snapshot_retention", ...result }));
+      waitMs = result.remainingGenerations > 0 || result.busy ? 60_000 : 15 * 60_000;
+    } catch (error) {
+      waitMs = 5 * 60_000;
+      if (!stopping) console.error(JSON.stringify({ event: "snapshot_retention_failed", error: error instanceof Error ? error.message : String(error) }));
+    }
+  }
+})();
 try {
   while (!stopping) {
     try {
@@ -52,6 +78,9 @@ try {
     if (!stopping) await setTimeout(config.channelWorkerTickMs, undefined, { signal: idle.signal }).catch(() => undefined);
   }
 } finally {
+  stopping = true;
+  idle.abort();
+  await retention;
   clearInterval(timer);
   rawObjectStore?.destroy();
   await database.close();

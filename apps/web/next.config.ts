@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Cloudflare compresses every response at the edge. Compressing here as well cost CPU on a
+  // half-core container and filled the log with MaxListenersExceededWarning on large pages.
+  compress: false,
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
   transpilePackages: [
     "@price-radar/classifier",

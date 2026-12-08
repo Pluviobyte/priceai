@@ -16,6 +16,14 @@ export interface WorkerConfig {
   channelPlatformConcurrency: number;
   /** Idle window after a successful publication, while collection keeps running. */
   channelPublishCooldownMs: number;
+  /** Channel worker: delete published snapshots the retention policy no longer keeps. */
+  snapshotRetentionEnabled: boolean;
+  /** Every published version younger than this many hours keeps its snapshot. */
+  snapshotRetentionDenseHours: number;
+  /** Older than that, the last version of each UTC day keeps its snapshot for this many days. */
+  snapshotRetentionCheckpointDays: number;
+  /** Snapshot rows deleted per retention run; a run starts every minute while a backlog remains. */
+  snapshotRetentionRunRows: number;
   /** Channel worker: age after which a source quality profile is recomputed. */
   qualityProfileMaxAgeMs: number;
   /** Master switch for automatic source discovery and vetting. */
@@ -70,6 +78,10 @@ export function readWorkerConfig(
     channelCrawlBatch: positiveNumber(env.CHANNEL_CRAWL_BATCH, 50),
     channelPlatformConcurrency: Math.min(8, Math.max(1, Math.floor(positiveNumber(env.CHANNEL_PLATFORM_CONCURRENCY, 4)))),
     channelPublishCooldownMs: publicationCooldown(env.CHANNEL_PUBLISH_COOLDOWN_MS),
+    snapshotRetentionEnabled: (env.SNAPSHOT_RETENTION_ENABLED ?? "true").toLowerCase() !== "false",
+    snapshotRetentionDenseHours: Math.max(1, positiveNumber(env.SNAPSHOT_RETENTION_DENSE_HOURS, 48)),
+    snapshotRetentionCheckpointDays: Math.max(2, Math.floor(positiveNumber(env.SNAPSHOT_RETENTION_CHECKPOINT_DAYS, 3_650))),
+    snapshotRetentionRunRows: Math.min(200_000, Math.max(1_000, Math.floor(positiveNumber(env.SNAPSHOT_RETENTION_RUN_ROWS, 10_000)))),
     qualityProfileMaxAgeMs: positiveNumber(env.QUALITY_PROFILE_MAX_AGE_MS, 7 * 24 * 60 * 60 * 1_000),
     sourceDiscoveryEnabled: (env.SOURCE_DISCOVERY_ENABLED ?? "true").toLowerCase() !== "false",
     linkDiscoveryEnabled: (env.LINK_DISCOVERY_ENABLED ?? "true").toLowerCase() !== "false",

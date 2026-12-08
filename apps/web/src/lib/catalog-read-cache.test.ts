@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createAsyncCache, createStaleWhileRevalidate } from "./async-cache";
-import { filterKey, readCachedChannelCatalog, type CatalogReadDependencies } from "./catalog-read-cache";
+import { filterKey, readCachedChannelCatalog, warmChannelReadModel, WARM_INTERVAL_MS, type CatalogReadDependencies } from "./catalog-read-cache";
 import { parseChannelFilters } from "./channel-filters";
 import type { ChannelCatalog } from "./channel-catalog";
 import type { ChannelReadModel } from "./channel-read-model";
@@ -113,4 +113,40 @@ test("catalog invalidates live data within the same immutable snapshot", async (
   revision = "2026-10-21T00:04:00Z";
   await readCachedChannelCatalog(parseChannelFilters({}), dependencies);
   assert.equal(loads,2);
+});
+
+test("the warmer loads a new revision once, spaces its loads, and leaves a model for the next revision", async () => {
+  let clock = 1_000_000;
+  let revision = "a";
+  const loaded: string[] = [];
+  const modelCache = createAsyncCache<string, ChannelReadModel>({ ttlMs: 60 * 60_000, maxEntries: 2 });
+  const modelStaleFor = createStaleWhileRevalidate(modelCache, { maxStaleMs: 20 * 60_000, now: () => clock });
+  const dependencies = {
+    getPointer: async () => ({ generation_id: revision }),
+    loadModel: async (generationId: string | null) => { loaded.push(String(generationId)); return { generationId, offers: [] }; },
+    modelCache, modelStaleFor, now: () => clock,
+  };
+  const state = { startedAt: 0 };
+  assert.equal(await warmChannelReadModel(dependencies, state), "loaded");
+  assert.equal(await warmChannelReadModel(dependencies, state), "spaced");
+  clock += WARM_INTERVAL_MS;
+  assert.equal(await warmChannelReadModel(dependencies, state), "cached");
+  assert.deepEqual(loaded, ["a"]);
+
+  // A visitor arriving on the next revision is answered at once with the warmed model.
+  revision = "b";
+  let release!: () => void;
+  const slow = new Promise<void>(resolve => { release = resolve; });
+  const answer = await modelStaleFor.get("b", async () => { await slow; return { generationId: "b", offers: [] }; });
+  assert.equal(answer.stale, true);
+  assert.equal(answer.value.generationId, "a");
+  release();
+
+  // A failed load does not hold the next attempt back.
+  revision = "c";
+  clock += WARM_INTERVAL_MS;
+  const failing = { ...dependencies, loadModel: async () => { throw new Error("database down"); } };
+  await assert.rejects(warmChannelReadModel(failing, state), /database down/);
+  assert.equal(await warmChannelReadModel(dependencies, state), "loaded");
+  assert.deepEqual(loaded, ["a", "c"]);
 });

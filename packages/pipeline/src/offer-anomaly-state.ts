@@ -15,15 +15,23 @@ export async function loadAnomalyState(db: Pick<Database, 'execute'>,
   items: readonly { sourceId: string; sourceItemId: string; rawId: string }[]): Promise<AnomalyState> {
   if (!items.length) return new Map();
   const identities = JSON.stringify(items.map(item => ({ source_id: item.sourceId, source_item_id: item.sourceItemId, raw_id: item.rawId })));
+  // Each anomaly's raw row is looked up once, before it meets the wanted items. Joining the
+  // wanted items first paired every anomaly of a shop with every wanted item of that shop and
+  // looked the raw row up for each pair: tens of millions of index probes per publication.
   const result = await db.execute(sql`
-    select distinct on (a.source_id,r.source_item_id,a.kind) a.*,r.source_item_id,
-      bool_or(a.status='ignored') over(partition by a.source_id,r.source_item_id,a.kind) as ignored
-    from offer_anomalies a join raw_offer_snapshots r on r.id=a.raw_offer_snapshot_id
-    join jsonb_to_recordset(${identities}::jsonb) as wanted(source_id uuid,source_item_id text,raw_id uuid)
-      on wanted.source_id=a.source_id and wanted.source_item_id=r.source_item_id
-    order by a.source_id,r.source_item_id,a.kind,
-      (a.raw_offer_snapshot_id=wanted.raw_id) desc,
-      a.detected_at desc,a.id desc
+    with wanted as materialized (
+      select * from jsonb_to_recordset(${identities}::jsonb) as item(source_id uuid,source_item_id text,raw_id uuid)
+    ), known as materialized (
+      select a.*,r.source_item_id
+      from offer_anomalies a join raw_offer_snapshots r on r.id=a.raw_offer_snapshot_id
+      where a.source_id in (select source_id from wanted)
+    )
+    select distinct on (known.source_id,known.source_item_id,known.kind) known.*,
+      bool_or(known.status='ignored') over(partition by known.source_id,known.source_item_id,known.kind) as ignored
+    from known join wanted on wanted.source_id=known.source_id and wanted.source_item_id=known.source_item_id
+    order by known.source_id,known.source_item_id,known.kind,
+      (known.raw_offer_snapshot_id=wanted.raw_id) desc,
+      known.detected_at desc,known.id desc
   `);
   const state: AnomalyState = new Map();
   for (const row of result.rows) {

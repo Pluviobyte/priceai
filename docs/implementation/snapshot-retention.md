@@ -140,3 +140,24 @@ a promise of a new snapshot exactly every 15 minutes.
 Regression coverage uses an isolated PostgreSQL database for live price/stock updates,
 removal, immutable history, exact interval boundary, fresh connection and rollback
 behavior, and cache tests for refreshes within one snapshot generation.
+
+
+## 自动清理（2026-12-08）
+
+到 2026-12-08，历史快照一直没有清理过：每 15 分钟一份完整快照，每天约 87 份、440 万行，表和索引合计 60 GB，每天增长约 1.6 GB。上面的手动工具每次调用最多删 1,000 行，跟不上这个速度。
+
+channel-worker 现在自己清理，规则沿用 `planSnapshotRetention`：
+
+- 最近 `SNAPSHOT_RETENTION_DENSE_HOURS`（默认 48）小时内的版本全部保留。
+- 更早的，每个 UTC 自然日保留最后一个版本，保留 `SNAPSHOT_RETENTION_CHECKPOINT_DAYS`（默认 3650）天。自动清理不为每日检查点额外保留它的前一个版本（`keepCheckpointPredecessor: false`）；手动工具的行为不变。
+- 当前版本、前一版本、pin 的版本、未 superseded 的版本，以及渠道归属不明确的旧版本，始终保留。
+
+执行方式（`pruneExpiredSnapshots`）：
+
+- 每批是一个独立的短事务，最多删 5,000 行，先用 `pg_try_advisory_xact_lock(718231,1)` 拿发布锁，拿不到就让路，下一轮再来。发布不会排在清理后面等超过一批。
+- 每批都重新读版本和指针、重新算保留集合，所以中途变成指针或被 pin 的版本不会被删。
+- 一个版本删到一半时状态是 `pruning`，删完改成 `pruned` 并写一条 `publication.snapshot_prune` 审计记录。进程中断后下一轮接着删。
+- 每轮最多删 `SNAPSHOT_RETENTION_RUN_ROWS`（默认 10,000）行。还有待清理的版本时每分钟一轮，清完后每 15 分钟看一次。上限约每天 1,440 万行，高于每天新增的约 440 万行，积压会慢慢消化。
+- `SNAPSHOT_RETENTION_ENABLED=false` 关闭。
+
+删除是不可恢复的。被清理的版本不能再回滚，历史 Feed 对它返回 410；页面读的是 `offers`，不受影响。删除只让空间可以复用，表文件不会自己变小；要把磁盘空间还给系统，需要在积压清完后另外重建这张表。

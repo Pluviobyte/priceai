@@ -17,8 +17,10 @@ globalForCatalogCache.priceRadarChannelCache = channelCache;
 const readModelCache = globalForCatalogCache.priceRadarChannelReadModelCache
   ?? createAsyncCache<string, ChannelReadModel>({ ttlMs: 10 * 60_000, maxEntries: 2, maxPending: 2 });
 globalForCatalogCache.priceRadarChannelReadModelCache = readModelCache;
+// The live revision moves every few minutes. The warmer below loads a model at most every
+// WARM_INTERVAL_MS, so a model loaded within maxStaleMs always exists and no visitor waits for one.
 const readModelStale = globalForCatalogCache.priceRadarChannelReadModelStale ?? createStaleWhileRevalidate(readModelCache, {
-  maxStaleMs: 10 * 60_000,
+  maxStaleMs: 20 * 60_000,
   onBackgroundError: error => console.error("channel_read_model_refresh_failed", error),
 });
 globalForCatalogCache.priceRadarChannelReadModelStale = readModelStale;
@@ -71,6 +73,51 @@ export function getCachedChannelCatalog(filters: ChannelFilters): Promise<Channe
     resultCache: channelCache,
     modelStaleFor: readModelStale,
   });
+}
+
+export const WARM_INTERVAL_MS = 5 * 60_000;
+
+export interface ChannelWarmDependencies {
+  getPointer: CatalogReadDependencies["getPointer"];
+  loadModel: CatalogReadDependencies["loadModel"];
+  modelCache: AsyncCache<string, ChannelReadModel>;
+  modelStaleFor: StaleWhileRevalidate<string, ChannelReadModel>;
+  now?: () => number;
+}
+
+/** When the last warm load started; shared across bundles like the caches. */
+const warmState = (globalThis as typeof globalThis & { priceRadarChannelWarmState?: { startedAt: number } });
+warmState.priceRadarChannelWarmState ??= { startedAt: 0 };
+
+/**
+ * Loads the current publication's read model before a visitor asks for it. Without this, the
+ * first visitor after a quiet spell waited three to four seconds (fourteen or more after a
+ * restart) for the model to be read. Spaced by WARM_INTERVAL_MS: the revision moves every
+ * few minutes, and reloading for each one would read the whole catalogue hundreds of times a day.
+ */
+export async function warmChannelReadModel(dependencies: ChannelWarmDependencies, state = warmState.priceRadarChannelWarmState!): Promise<"cached" | "spaced" | "loaded"> {
+  const now = dependencies.now ?? Date.now;
+  if (state.startedAt && now() - state.startedAt < WARM_INTERVAL_MS) return "spaced";
+  const pointer = await dependencies.getPointer();
+  const cacheKey = publicationCacheKey(pointer);
+  if (dependencies.modelCache.peek(cacheKey) !== undefined) return "cached";
+  const generationId = pointer?.generation_id ?? null;
+  const started = now();
+  state.startedAt = started;
+  try {
+    await dependencies.modelCache.get(cacheKey, async () => ({ ...await dependencies.loadModel(generationId), revisionKey: cacheKey }));
+    // Through the stale wrapper as well, so it remembers this model as the one to answer the next revision with.
+    await dependencies.modelStaleFor.get(cacheKey, async () => { throw new Error("warm_model_missing"); });
+    return "loaded";
+  } catch (error) {
+    // A failed load does not hold the next attempt back.
+    if (state.startedAt === started) state.startedAt = 0;
+    throw error;
+  }
+}
+
+export function warmCachedChannelCatalog() {
+  return warmChannelReadModel({ getPointer: getPublicationPointer, loadModel: generationId => loadChannelReadModel(generationId), modelCache: readModelCache, modelStaleFor: readModelStale });
 }
 
 export function getChannelCacheStats() { return channelCache.stats(); }

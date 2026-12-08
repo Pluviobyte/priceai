@@ -44,3 +44,16 @@ test('ambiguous cross-channel ancestry fails closed',()=>{
   const result=planSnapshotRetention(rows,[],policy,now);
   assert.ok(!result.candidates.some(g=>g.id==='old'));
 });
+
+test('a daily checkpoint can be kept alone, while pointer and recent versions still keep their predecessor',()=>{
+  const rows=[gen('live',0,'recent',{status:'published'}),gen('recent',2,'checkpoint'),gen('checkpoint',26,'comparison'),
+    gen('comparison',27,'old'),gen('old',28),gen('yesterday',50,'before'),gen('before',51)];
+  const pointers=[{channel:'card_prices',current_generation_id:'live',previous_generation_id:'recent'}];
+  const alone=planSnapshotRetention(rows,pointers,{...policy,keepCheckpointPredecessor:false},now);
+  // 'checkpoint' is the version before the previous pointer, so it is kept either way.
+  assert.equal(alone.retained.find(g=>g.id==='checkpoint')?.reason,'daily_checkpoint');
+  assert.equal(alone.retained.find(g=>g.id==='yesterday')?.reason,'daily_checkpoint');
+  assert.deepEqual(alone.candidates.map(g=>g.id).sort(),['before','comparison','old']);
+  const withPredecessor=planSnapshotRetention(rows,pointers,policy,now);
+  assert.equal(withPredecessor.retained.find(g=>g.id==='before')?.reason,'comparison_predecessor');
+});
