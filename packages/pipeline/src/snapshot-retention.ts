@@ -121,6 +121,8 @@ export interface AutomaticRetentionOptions {
   batchRows?: number;
   /** Snapshot rows deleted per call, across versions. */
   maxRows?: number;
+  /** Versions marked for deletion ahead of the deleting, so the publication lock is needed rarely. */
+  queuedGenerations?: number;
   now?: Date;
 }
 
@@ -129,16 +131,27 @@ export interface AutomaticRetentionResult {
   prunedGenerations: number;
   /** Versions still waiting to be pruned when the call returned. */
   remainingGenerations: number;
-  /** True when a publication or rollback held the lock and the call gave way. */
+  /** True when the queue needed topping up and a publication or rollback held the lock. */
   busy: boolean;
 }
 
+/** A version whose rows may be deleted: marked `pruning` and not in use by anything. */
+const deletable = sql`g.snapshot_state='pruning' and g.status='superseded' and not g.snapshot_pinned
+  and not exists (select 1 from publication_channels c where c.current_generation_id=g.id or c.previous_generation_id=g.id)`;
+
 /**
  * Deletes snapshot rows of versions the policy no longer keeps, oldest first, a bounded number
- * per call. Every batch is its own short transaction under the publication lock, so a
- * publication never waits behind more than one batch, and replans from the stored state, so a
- * version that became a pointer or was pinned in the meantime is left alone. A version stays
- * `pruning` until its last row is gone and is then marked `pruned`; an interrupted run resumes.
+ * per call, in two separate steps.
+ *
+ * Marking: under the publication lock, the plan is recomputed from the stored state and the
+ * oldest expired versions are marked `pruning`. Publication, rollback and the public feed all
+ * refuse a version that is not `retained`, so from that commit on nothing reads its rows. The
+ * lock is held for one short transaction and only when the queue of marked versions runs low.
+ *
+ * Deleting: rows of marked versions are deleted in short transactions that do not take the
+ * publication lock, so deleting continues while a publication runs and never makes one fail.
+ * A version stays `pruning` until its last row is gone and is then marked `pruned`; an
+ * interrupted run resumes.
  */
 export async function pruneExpiredSnapshots(db: Database, options: AutomaticRetentionOptions): Promise<AutomaticRetentionResult> {
   const policy: RetentionPolicy = { denseHours: options.denseHours, checkpointDays: options.checkpointDays,
@@ -146,39 +159,59 @@ export async function pruneExpiredSnapshots(db: Database, options: AutomaticRete
   validateRetentionPolicy(policy);
   const batchRows = Math.max(1, Math.floor(options.batchRows ?? 5_000));
   const maxRows = Math.max(batchRows, Math.floor(options.maxRows ?? 10_000));
+  const queue = Math.max(1, Math.floor(options.queuedGenerations ?? 8));
   const result: AutomaticRetentionResult = { deletedRows: 0, prunedGenerations: 0, remainingGenerations: 0, busy: false };
+  const queued = async () => Number((await db.execute(sql`select count(*)::int as n from publish_generations g where ${deletable}`)).rows[0]?.n ?? 0);
+
   while (result.deletedRows < maxRows) {
     const step = await db.transaction(async tx => {
+      await tx.execute(sql`set local lock_timeout='2s'`);
+      await tx.execute(sql`set local statement_timeout='30s'`);
+      const next = await tx.execute(sql`select g.id::text as id from publish_generations g where ${deletable} order by g.generated_at,g.id limit 1 for update of g skip locked`);
+      const id = next.rows[0]?.id as string | undefined;
+      if (!id) return null;
+      const deleted = await tx.execute(sql`delete from published_offer_snapshots where id in (
+        select id from published_offer_snapshots where publish_generation_id=${id}::uuid limit ${batchRows})`);
+      const left = await tx.execute(sql`select 1 from published_offer_snapshots where publish_generation_id=${id}::uuid limit 1`);
+      const complete = left.rows.length === 0;
+      if (complete) {
+        await tx.execute(sql`update publish_generations set snapshot_state='pruned' where id=${id}::uuid and snapshot_state='pruning'`);
+        await tx.execute(sql`insert into audit_logs(actor_id,action,target_type,target_id,reason,after_value)
+          values('snapshot-retention','publication.snapshot_prune','publish_generation',${id},'automatic retention',
+            ${JSON.stringify({ complete: true, denseHours: policy.denseHours, checkpointDays: policy.checkpointDays })}::jsonb)`);
+      }
+      return { deleted: deleted.rowCount ?? 0, complete };
+    });
+    if (!step) break;
+    result.deletedRows += step.deleted;
+    if (step.complete) result.prunedGenerations += 1;
+  }
+
+  // Top up the queue once it runs low. The count of expired versions not yet marked is only
+  // known when this ran; otherwise the queue itself is at least two versions long.
+  let unmarked = 0;
+  if (await queued() < Math.min(2, queue)) {
+    const marked = await db.transaction(async tx => {
       await tx.execute(sql`set local lock_timeout='500ms'`);
       await tx.execute(sql`set local statement_timeout='30s'`);
       const lock = await tx.execute(sql`select pg_try_advisory_xact_lock(718231, 1) as acquired`);
-      if (!lock.rows[0]?.acquired) return { busy: true as const };
+      if (!lock.rows[0]?.acquired) return null;
       const generations = await tx.execute(sql`select id::text,channel,previous_generation_id::text,status,snapshot_state,snapshot_pinned,generated_at,offer_count from publish_generations`);
       const pointers = await tx.execute(sql`select channel,current_generation_id::text,previous_generation_id::text from publication_channels`);
       const report = planSnapshotRetention(
         generations.rows.map(row => ({ ...row, generated_at: new Date(String(row.generated_at)), offer_count: Number(row.offer_count) })) as RetentionGeneration[],
         pointers.rows as unknown as RetentionPointer[], policy, options.now ?? new Date());
-      const candidate = report.candidates[0];
-      if (!candidate) return { busy: false as const, remaining: 0 };
-      await tx.execute(sql`update publish_generations set snapshot_state='pruning' where id=${candidate.id}::uuid and snapshot_state='retained'`);
-      const deleted = await tx.execute(sql`delete from published_offer_snapshots where id in (
-        select id from published_offer_snapshots where publish_generation_id=${candidate.id}::uuid limit ${batchRows})`);
-      const left = await tx.execute(sql`select 1 from published_offer_snapshots where publish_generation_id=${candidate.id}::uuid limit 1`);
-      const complete = left.rows.length === 0;
-      if (complete) {
-        await tx.execute(sql`update publish_generations set snapshot_state='pruned' where id=${candidate.id}::uuid`);
-        await tx.execute(sql`insert into audit_logs(actor_id,action,target_type,target_id,reason,after_value)
-          values('snapshot-retention','publication.snapshot_prune','publish_generation',${candidate.id},'automatic retention',
-            ${JSON.stringify({ complete: true, denseHours: policy.denseHours, checkpointDays: policy.checkpointDays })}::jsonb)`);
+      const waiting = report.candidates.filter(candidate => candidate.state === 'retained');
+      const room = Math.max(0, queue - (report.candidates.length - waiting.length));
+      const ids = waiting.slice(0, room).map(candidate => candidate.id);
+      if (ids.length) {
+        await tx.execute(sql`update publish_generations set snapshot_state='pruning'
+          where snapshot_state='retained' and id in (select value::uuid from jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb))`);
       }
-      return { busy: false as const, deleted: deleted.rowCount ?? 0, complete, remaining: report.candidates.length - (complete ? 1 : 0) };
+      return waiting.length - ids.length;
     });
-    if (step.busy) { result.busy = true; break; }
-    result.remainingGenerations = step.remaining;
-    if (step.deleted === undefined) break;
-    result.deletedRows += step.deleted;
-    if (step.complete) result.prunedGenerations += 1;
-    if (step.remaining === 0) break;
+    if (marked === null) result.busy = true; else unmarked = marked;
   }
+  result.remainingGenerations = await queued() + unmarked;
   return result;
 }

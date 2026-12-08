@@ -36,9 +36,9 @@ const timer = setInterval(() => { void heartbeat(); }, 30_000);
 await heartbeat();
 console.log(JSON.stringify({ event: "channel_worker_started", tickMs: config.channelWorkerTickMs, discovery: config.sourceDiscoveryEnabled, vettingBatch: config.candidateVettingBatch, crawlBatch: config.channelCrawlBatch, platformConcurrency: config.channelPlatformConcurrency }));
 /**
- * Snapshot retention runs beside the channel cycle on its own clock: a small batch every minute
- * while expired versions remain, then a look every fifteen minutes. It gives way to a running
- * publication and never holds the publication lock for longer than one batch.
+ * Snapshot retention runs beside the channel cycle on its own clock: a small batch every twenty
+ * seconds while expired versions remain, then a look every fifteen minutes. Deleting does not
+ * take the publication lock; marking the next versions does, briefly, and gives way when busy.
  */
 const retention = (async () => {
   if (!config.snapshotRetentionEnabled) return;
@@ -53,7 +53,7 @@ const retention = (async () => {
         maxRows: config.snapshotRetentionRunRows,
       });
       if (result.deletedRows || result.prunedGenerations) console.log(JSON.stringify({ event: "snapshot_retention", ...result }));
-      waitMs = result.remainingGenerations > 0 || result.busy ? 60_000 : 15 * 60_000;
+      waitMs = result.remainingGenerations > 0 || result.busy ? 20_000 : 15 * 60_000;
     } catch (error) {
       waitMs = 5 * 60_000;
       if (!stopping) console.error(JSON.stringify({ event: "snapshot_retention_failed", error: error instanceof Error ? error.message : String(error) }));

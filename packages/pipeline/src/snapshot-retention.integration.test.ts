@@ -9,7 +9,7 @@ import { createDatabase } from '@price-radar/database';
 import { pruneExpiredSnapshots } from './snapshot-retention.js';
 
 const adminUrl=process.env.POLICY_TEST_DATABASE_URL;
-test('automatic retention deletes only expired versions, in bounded resumable batches, and gives way to publication',{skip:!adminUrl},async()=>{
+test('automatic retention deletes only expired versions, in bounded resumable batches, without holding up publication',{skip:!adminUrl},async()=>{
   const admin=new pg.Client({connectionString:adminUrl});await admin.connect();
   const name=`retention_test_${randomUUID().replaceAll('-','')}`;await admin.query(`create database "${name}"`);
   const url=new URL(adminUrl!);url.pathname=`/${name}`;
@@ -51,22 +51,38 @@ test('automatic retention deletes only expired versions, in bounded resumable ba
           'purchasable','fresh','recharge','https://example.com/'||n,now(),now(),1 from generate_series(1,12) n`,[version.id]);
     }finally{await seed.end();}
 
-    // A publication in progress holds the lock: retention gives way without deleting.
+    // A publication in progress holds the lock: nothing is marked and nothing is deleted.
     const blocker=new pg.Client({connectionString:url.toString()});await blocker.connect();
     try{
       await blocker.query('begin');await blocker.query('select pg_advisory_xact_lock(718231,1)');
       assert.deepEqual(await pruneExpiredSnapshots(db,{...policy,now}),{deletedRows:0,prunedGenerations:0,remainingGenerations:0,busy:true});
+      assert.equal(await rows('morning'),12);assert.equal(await state('morning'),'retained');
     }finally{await blocker.query('rollback');await blocker.end();}
-    assert.equal(await rows('morning'),12);
 
-    // One bounded batch leaves the version half deleted and marked, not complete.
-    assert.deepEqual(await pruneExpiredSnapshots(db,{...policy,now,batchRows:5,maxRows:5}),{deletedRows:5,prunedGenerations:0,remainingGenerations:1,busy:false});
+    // With the lock free the first call only marks the expired version; no row is gone yet.
+    assert.deepEqual(await pruneExpiredSnapshots(db,{...policy,now,batchRows:5,maxRows:5}),{deletedRows:0,prunedGenerations:0,remainingGenerations:1,busy:false});
+    assert.equal(await rows('morning'),12);assert.equal(await state('morning'),'pruning');
+
+    // Deleting a marked version does not need the lock: it proceeds while a publication runs,
+    // in a bounded batch that leaves the version half deleted. Only the top-up reports busy.
+    const publisher=new pg.Client({connectionString:url.toString()});await publisher.connect();
+    try{
+      await publisher.query('begin');await publisher.query('select pg_advisory_xact_lock(718231,1)');
+      assert.deepEqual(await pruneExpiredSnapshots(db,{...policy,now,batchRows:5,maxRows:5}),{deletedRows:5,prunedGenerations:0,remainingGenerations:1,busy:true});
+    }finally{await publisher.query('rollback');await publisher.end();}
     assert.equal(await rows('morning'),7);assert.equal(await state('morning'),'pruning');
 
     // The next run resumes the same version and finishes it.
     assert.deepEqual(await pruneExpiredSnapshots(db,{...policy,now,batchRows:5,maxRows:100}),{deletedRows:7,prunedGenerations:1,remainingGenerations:0,busy:false});
     assert.equal(await rows('morning'),0);assert.equal(await state('morning'),'pruned');
     assert.equal(Number((await db.execute(sql`select count(*)::int n from audit_logs where action='publication.snapshot_prune' and target_id=${id('morning')}`)).rows[0]!.n),1);
+
+    // A marked version that is pinned afterwards, or that a pointer refers to, is left alone.
+    await db.execute(sql`update publish_generations set snapshot_state='pruning',snapshot_pinned=true where id=${id('earlier')}::uuid`);
+    await db.execute(sql`update publish_generations set snapshot_state='pruning' where id=${id('previous')}::uuid`);
+    assert.deepEqual(await pruneExpiredSnapshots(db,{...policy,now}),{deletedRows:0,prunedGenerations:0,remainingGenerations:0,busy:false});
+    assert.equal(await rows('earlier'),12);assert.equal(await rows('previous'),12);
+    await db.execute(sql`update publish_generations set snapshot_state='retained',snapshot_pinned=false where id in (${id('earlier')}::uuid,${id('previous')}::uuid)`);
 
     // Everything the policy keeps is untouched: each day's last version, the last 48 hours and both pointers.
     for(const key of ['earlier','noon','recent','previous','live']){assert.equal(await rows(key),12,key);assert.equal(await state(key),'retained',key);}
