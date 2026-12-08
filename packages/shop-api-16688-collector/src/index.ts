@@ -8,19 +8,39 @@ import {
   type SnapshotValidation,
   type SourceIdentity,
 } from "@price-radar/schema";
-import { SIXTEEN688_FAMILY, familyForHost } from "@price-radar/source-signatures";
+import { SIXTEEN688_FAMILY, failoverOrigins, familyForHost } from "@price-radar/source-signatures";
 
 /**
- * 16688 storefront collector (16688.store, formerly 16688.com.cn).
+ * 16688 storefront collector (16688.store and 16688.com.cn).
  *
  * The platform exposes a JSON API for its shop pages. Every shop's goods come
  * back in one `goods/list` response (pagination parameters are ignored), so a
  * complete snapshot is a single request. Goods pages are `/goods/<goods_no>`,
- * shop pages are `/shop/<shop_no>`. Retired hosts redirect and redirects are
- * rejected, so the collector always talks to the family's primary origin.
+ * shop pages are `/shop/<shop_no>`.
+ *
+ * The platform has moved between its two domains in both directions (to
+ * 16688.store on 2026-11-28, back to 16688.com.cn on 2026-12-02), each time
+ * leaving a redirect on the domain it left. Redirects are never followed.
+ * When a domain redirects or cannot be reached, the same request is retried on
+ * the family's other domains, and the one that answers is used from then on,
+ * for requests and for the shop and goods links the collector reports.
  */
 
 export const SIXTEEN688_ORIGIN = SIXTEEN688_FAMILY.primaryOrigin;
+
+/** Every origin of the platform, the family's primary first. */
+const SIXTEEN688_ORIGINS: readonly string[] = [SIXTEEN688_ORIGIN, ...failoverOrigins(SIXTEEN688_ORIGIN)];
+
+/**
+ * True when the domain itself is the problem (it redirects, or cannot be
+ * reached), so another domain of the platform may still answer. Rate limits,
+ * WAF challenges, timeouts and the platform's own rejections are not: every
+ * domain would answer the same, and retrying only multiplies the requests.
+ */
+function failoverable(error: unknown): boolean {
+  const message = error instanceof Error ? `${error.name}:${error.message}${error.cause instanceof Error ? `:${error.cause.message}` : ""}` : String(error);
+  return /redirect|fetch failed|ECONNREFUSED|ENOTFOUND|ECONNRESET|EAI_AGAIN|UND_ERR|certificate|shop_api_16688_http_(?:30\d|404)/i.test(message);
+}
 
 interface ApiEnvelope {
   code: number;
@@ -144,6 +164,8 @@ export class Sixteen688ShopCollector implements CollectorAdapter {
   readonly #requestTimeoutMs: number;
   readonly #userAgent: string;
   readonly #throttle: HostThrottle;
+  /** The origin that last answered; unset until one has. */
+  #workingOrigin: string | undefined;
 
   constructor(options: Sixteen688CollectorOptions = {}) {
     this.#requestTimeoutMs = options.requestTimeoutMs ?? 15_000;
@@ -151,8 +173,33 @@ export class Sixteen688ShopCollector implements CollectorAdapter {
     this.#throttle = options.throttle ?? hostThrottle;
   }
 
-  async #post(path: string, body: unknown, signal: AbortSignal, referer = `${SIXTEEN688_ORIGIN}/`): Promise<unknown> {
-    const url = new URL(path, SIXTEEN688_ORIGIN);
+  /** Origin for requests and reported links: the one that last answered, else the primary. */
+  get #origin(): string {
+    return this.#workingOrigin ?? SIXTEEN688_ORIGIN;
+  }
+
+  /**
+   * Posts to the origin that last answered and, when that origin redirects or
+   * cannot be reached, retries the same request on the platform's other domains.
+   */
+  async #post(path: string, body: unknown, signal: AbortSignal, refererPath = "/"): Promise<unknown> {
+    const origins = [...new Set([this.#origin, ...SIXTEEN688_ORIGINS])];
+    let lastError: unknown;
+    for (const [index, origin] of origins.entries()) {
+      try {
+        const data = await this.#postOnce(origin, path, body, signal, refererPath);
+        this.#workingOrigin = origin;
+        return data;
+      } catch (error) {
+        lastError = error;
+        if (signal.aborted || index === origins.length - 1 || !failoverable(error)) throw error;
+      }
+    }
+    throw lastError;
+  }
+
+  async #postOnce(origin: string, path: string, body: unknown, signal: AbortSignal, refererPath: string): Promise<unknown> {
+    const url = new URL(path, origin);
     return this.#throttle.run(url.hostname, async () => {
       const response = await fetch(url, {
         method: "POST",
@@ -160,8 +207,8 @@ export class Sixteen688ShopCollector implements CollectorAdapter {
         headers: {
           accept: "application/json, text/plain, */*",
           "content-type": "application/json",
-          origin: SIXTEEN688_ORIGIN,
-          referer,
+          origin,
+          referer: `${origin}${refererPath}`,
           "user-agent": this.#userAgent,
         },
         body: JSON.stringify(body),
@@ -227,20 +274,20 @@ export class Sixteen688ShopCollector implements CollectorAdapter {
     if (!target) throw new Error("unsupported_16688_url");
     let shopNo = target.id;
     if (target.kind === "goods") {
-      const detail = await this.#post("/shopApi/goods/detail", { goods_no: target.id }, signal, `${SIXTEEN688_ORIGIN}/goods/${target.id}`);
+      const detail = await this.#post("/shopApi/goods/detail", { goods_no: target.id }, signal, `/goods/${target.id}`);
       if (!isRecord(detail) || typeof detail.shop_no !== "string" || !detail.shop_no.trim()) {
         throw new Error("goods_missing_shop_no");
       }
       shopNo = detail.shop_no.trim();
     }
     const shop = asShopDetail(
-      await this.#post("/shopApi/shop/detail", { shop_no: shopNo }, signal, `${SIXTEEN688_ORIGIN}/shop/${shopNo}`),
+      await this.#post("/shopApi/shop/detail", { shop_no: shopNo }, signal, `/shop/${shopNo}`),
     );
     return {
       platformKind: SIXTEEN688_FAMILY.platformKind,
       platformMerchantId: shop.shopNo,
       shopToken: shop.shopNo,
-      canonicalEntryUrl: `${SIXTEEN688_ORIGIN}/shop/${shop.shopNo}`,
+      canonicalEntryUrl: `${this.#origin}/shop/${shop.shopNo}`,
       ...(shop.name ? { merchantName: shop.name } : {}),
       ...(Object.keys(shop.contact).length > 0 ? { contact: shop.contact } : {}),
     };
@@ -253,7 +300,7 @@ export class Sixteen688ShopCollector implements CollectorAdapter {
       "/shopApi/goods/list",
       { shop_no: shopNo, page_no: 1, page_size: 500 },
       context.signal,
-      `${SIXTEEN688_ORIGIN}/shop/${shopNo}`,
+      `/shop/${shopNo}`,
     );
     if (!isRecord(data) || !Array.isArray(data.list)) throw new Error("invalid_16688_goods_list");
     return {
@@ -322,7 +369,7 @@ export class Sixteen688ShopCollector implements CollectorAdapter {
       },
       ...(stock.stockCount !== undefined ? { stockCount: stock.stockCount } : {}),
       stockState: stock.stockState,
-      productUrl: `${SIXTEEN688_ORIGIN}/goods/${encodeURIComponent(item.goods_no)}`,
+      productUrl: `${this.#origin}/goods/${encodeURIComponent(item.goods_no)}`,
       capturedAt: context.now.toISOString(),
       rawPayloadHash: hashPayload(itemInput),
     });

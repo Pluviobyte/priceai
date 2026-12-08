@@ -49,3 +49,11 @@ node --import tsx --test packages/pipeline/src/discovery-platforms.integration.t
 - 修复：`SIXTEEN688_FAMILY` 的主域名改为 `https://www.16688.store`，旧域名留在识别列表里。同一店铺号仍是同一家店，新旧域名共用平台限速。采集器仍然不自动跟随跳转。
 - 商品链接在店铺下次完整采集并发布后更新。`sources.canonical_entry_url` 和 `merchants.website_url` 里的旧链接不影响采集；要等能识别新域名图标的 Web 上线后再更新。
 - 货源广场：新域名的分类接口正常，但 `SourceGoods/list` 仍返回“未开启货源商品列表”。`SIXTEEN688_MARKETPLACE_ENABLED` 默认为 `false`，所以自动发现停用，监控显示 `paused`。已有店铺的采集不受影响。确认 16688 重新开启后，再设为 `true`。手动命令 `enumerate-16688` 不受此开关限制。
+
+## 域名又换回去（2026-12-08）
+
+- 现象：2026-12-02 起 `www.16688.store` 的接口 301 跳回 `www.16688.com.cn`（路径不变），`.com.cn` 直接返回正常数据。采集器只访问 `.store`，又设置了 `redirect: "error"`，所以从 2026-12-02 20:09 UTC 起每次都报 `fetch failed`，启用的 16688 店铺连续 5 天没有一次成功。
+- 修复：采集器不再认定哪个域名是“旧的”。请求先发到上次成功的域名（进程刚启动时是 `SIXTEEN688_FAMILY.primaryOrigin`）；这个域名跳转或连不上时，按 `SIXTEEN688_FAMILY.hosts` 的顺序换到平台的其他域名重发同一个请求，成功的那个记下来继续用。仍然不自动跟随跳转，只在平台自己的域名之间换。
+- 不换域名重试的情况：平台明确拒绝（例如店铺已打烊）、429 / 5xx、WAF 验证、超时。这些换域名也一样，重试只会多发请求。
+- 商品链接和新店铺的入口链接用实际返回数据的域名，下次完整采集并发布后更新。`sources.canonical_entry_url` 和 `merchants.website_url` 里已有的 `.store` 链接不影响采集，访问时由 16688 跳转。
+- `primaryOrigin` 没有改。它现在只决定进程启动后第一个请求先试哪个域名，以及候选店铺链接归一到哪个域名。

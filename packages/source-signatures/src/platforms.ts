@@ -3,8 +3,10 @@
  *
  * LDXP (链动小铺) serves the same shop token space through several domains and
  * rotates the public one (pay.ldxp.cn → wzyp.cn in 2026-09). 16688 is a separate
- * platform with its own shop numbers; it moved from 16688.com.cn to 16688.store in
- * 2026-11. Retired hosts stay listed so old links keep their shop identity. catfk.com runs the same LDXP software but
+ * platform with its own shop numbers; it moved from 16688.com.cn to 16688.store on
+ * 2026-11-28 and back on 2026-12-02, so neither domain can be treated as retired
+ * and its collector tries both. Every host stays listed so links on either domain
+ * keep their shop identity. catfk.com runs the same LDXP software but
  * has its own token space, so it must stay a separate platform kind.
  */
 export interface PlatformFamily {
@@ -33,7 +35,8 @@ export const LDXP_FAMILY: PlatformFamily = {
 export const SIXTEEN688_FAMILY: PlatformFamily = {
   key: "16688",
   platformKind: "shop_api_16688",
-  hosts: ["www.16688.store", "16688.store", "www.16688.com.cn", "16688.com.cn"],
+  // The two www hosts come first: this is the order the collector tries them in.
+  hosts: ["www.16688.store", "www.16688.com.cn", "16688.store", "16688.com.cn"],
   primaryOrigin: "https://www.16688.store",
   shopPath: new RegExp(`^/shop/(${SHOP_TOKEN})/?$`),
   itemPath: new RegExp(`^/goods/(${SHOP_TOKEN})/?$`),
