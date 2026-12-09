@@ -120,6 +120,63 @@ function ratio(part: number, whole: number): number {
   return whole > 0 ? Number((part / whole).toFixed(4)) : 0;
 }
 
+/** Two titles this similar are the same listing: the mirror test counts them as one. */
+const MIRROR_TITLE_SIMILARITY = 0.85;
+
+/**
+ * Per catalogue, the positions of the titles containing each token. Built on first use and kept
+ * for the life of the catalogue object, whose titles must not change afterwards.
+ */
+const catalogTokenIndexes = new WeakMap<OtherCatalog, Map<string, number[]>>();
+
+function catalogTokenIndex(catalog: OtherCatalog): Map<string, number[]> {
+  let index = catalogTokenIndexes.get(catalog);
+  if (!index) {
+    index = new Map();
+    for (let position = 0; position < catalog.titleTokens.length; position += 1) {
+      for (const token of catalog.titleTokens[position]!) {
+        const positions = index.get(token);
+        if (positions) positions.push(position); else index.set(token, [position]);
+      }
+    }
+    catalogTokenIndexes.set(catalog, index);
+  }
+  return index;
+}
+
+/**
+ * Whether the catalogue has a title at least `MIRROR_TITLE_SIMILARITY` similar to `title`:
+ * the same answer as comparing `title` with every title of the catalogue, without doing so.
+ * A title that similar contains at least `need` of `title`'s tokens, so it contains at least
+ * one of any `size - need + 1` of them. Only the catalogue titles listed under the rarest such
+ * tokens are compared. Comparing every pair blocked the worker for minutes on a large shop.
+ */
+export function catalogHasSimilarTitle(title: Set<string>, catalog: OtherCatalog): boolean {
+  const size = title.size;
+  if (size === 0) return false;
+  const need = Math.ceil(MIRROR_TITLE_SIMILARITY * size - 1e-9);
+  const index = catalogTokenIndex(catalog);
+  const present: number[][] = [];
+  for (const token of title) {
+    const positions = index.get(token);
+    if (positions) present.push(positions);
+  }
+  if (present.length < need) return false;
+  // Tokens the catalogue never uses count towards the `size - need + 1` and list no titles.
+  const probes = present.length - need + 1;
+  present.sort((left, right) => left.length - right.length);
+  const compared = probes > 1 ? new Set<number>() : null;
+  for (let probe = 0; probe < probes; probe += 1) {
+    for (const position of present[probe]!) {
+      if (compared) { if (compared.has(position)) continue; compared.add(position); }
+      const candidate = catalog.titleTokens[position]!;
+      if (candidate.size < need) continue;
+      if (jaccard(title, candidate) >= MIRROR_TITLE_SIMILARITY) return true;
+    }
+  }
+  return false;
+}
+
 /** Pure profile computation over one complete catalog snapshot. */
 export function buildSourceQualityProfile(items: readonly RawOfferInput[], context: ProfileContext): SourceQualityProfile {
   const products: Record<string, number> = {};
@@ -170,7 +227,7 @@ export function buildSourceQualityProfile(items: readonly RawOfferInput[], conte
       if (other.titleTokens.length === 0) continue;
       let matched = 0;
       for (const title of titleTokens) {
-        if (other.titleTokens.some((candidate) => jaccard(title, candidate) >= 0.85)) matched += 1;
+        if (catalogHasSimilarTitle(title, other)) matched += 1;
       }
       const share = matched / titleTokens.length;
       if (catalogOverlapMax === null || share > catalogOverlapMax) {

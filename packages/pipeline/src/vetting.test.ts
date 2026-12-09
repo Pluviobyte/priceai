@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { RawOfferInput } from "@price-radar/schema";
-import { buildSourceQualityProfile, decideVetting, unavailableStorefront, transientProbeFailure, type SourceQualityProfile } from "./vetting.js";
-import { tokens } from "./quality.js";
+import { buildSourceQualityProfile, catalogHasSimilarTitle, decideVetting, unavailableStorefront, transientProbeFailure, type SourceQualityProfile } from "./vetting.js";
+import { jaccard, tokens } from "./quality.js";
 
 function item(title: string, price: string, extra: Partial<RawOfferInput> = {}): RawOfferInput {
   return {
@@ -111,4 +111,47 @@ test("goods sold beside AI plans have a shelf but do not make a shop an AI shop"
   const mixed = buildSourceQualityProfile([...sideline, item("ChatGPT Plus 一个月 代充", "23"), item("Claude kyc认证 高质量 美区｜不过不收费", "520")],
     { comparables: new Map(), otherCatalogs: [] });
   assert.equal(mixed.aiRelevantCount, 2);
+});
+
+test("the indexed title lookup answers exactly as comparing every pair of titles", () => {
+  // Deterministic generator: the same catalogues on every run.
+  let seed = 20261209;
+  const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
+  const pick = <T,>(values: readonly T[]): T => values[Math.floor(random() * values.length)]!;
+  const words = ["chatgpt", "plus", "pro", "claude", "gemini", "grok", "成品号", "代充", "质保", "月卡", "年卡", "独享", "共享", "team", "max", "5x", "20x", "首登", "直充", "api", "key", "账号", "一个月", "三个月", "ultra", "cursor", "copilot", "midjourney", "suno", "perplexity"];
+  const title = () => Array.from({ length: 1 + Math.floor(random() * 9) }, () => pick(words)).join(" ");
+  // A near copy changes, drops or adds one word, so many pairs sit right around the threshold.
+  const vary = (value: string) => {
+    const parts = value.split(" ");
+    const choice = random();
+    if (choice < 0.3) return value;
+    if (choice < 0.55) parts[Math.floor(random() * parts.length)] = pick(words);
+    else if (choice < 0.8) parts.push(pick(words));
+    else if (parts.length > 1) parts.splice(Math.floor(random() * parts.length), 1);
+    return parts.join(" ");
+  };
+  const mine = Array.from({ length: 120 }, title);
+  const catalogs = Array.from({ length: 40 }, (_, index) => ({
+    sourceId: `source-${index}`,
+    titleTokens: Array.from({ length: Math.floor(random() * 60) }, () => tokens(random() < 0.4 ? vary(pick(mine)) : title())),
+  }));
+  let similar = 0;
+  for (const value of [...mine, "", "   ", "独一无二的标题"]) {
+    const own = tokens(value);
+    for (const catalog of catalogs) {
+      const expected = catalog.titleTokens.some((candidate) => jaccard(own, candidate) >= 0.85);
+      assert.equal(catalogHasSimilarTitle(own, catalog), expected, `${value} against ${catalog.sourceId}`);
+      if (expected) similar += 1;
+    }
+  }
+  // The generator must exercise both answers, or the comparison proves nothing.
+  assert.ok(similar > 200 && similar < mine.length * catalogs.length - 200, String(similar));
+
+  // Exactly at the threshold: 17 shared tokens out of a union of 20 is 0.85 and counts.
+  const letters = Array.from({ length: 21 }, (_, index) => `t${index}`);
+  const twenty = new Set(letters.slice(0, 20));
+  assert.equal(catalogHasSimilarTitle(twenty, { sourceId: "edge", titleTokens: [new Set(letters.slice(0, 17))] }), true);
+  assert.equal(catalogHasSimilarTitle(twenty, { sourceId: "edge", titleTokens: [new Set(letters.slice(0, 16))] }), false);
+  assert.equal(catalogHasSimilarTitle(twenty, { sourceId: "edge", titleTokens: [new Set([...letters.slice(0, 17), "t20"])] }), false);
+  assert.equal(catalogHasSimilarTitle(twenty, { sourceId: "empty", titleTokens: [] }), false);
 });
