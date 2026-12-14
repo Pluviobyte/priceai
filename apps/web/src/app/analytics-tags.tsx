@@ -2,6 +2,11 @@ import Script from "next/script";
 
 export const GOOGLE_ANALYTICS_MEASUREMENT_ID = "G-2S4H99HX65";
 export const CLARITY_PROJECT_ID = "yl5tdfvwjh";
+// Self-hosted pvuv.ai (analytics.rainsland.ai serves f.js, in.rainsland.ai takes the events).
+// data-api must stay: without it the SDK reports to the hosted pvuv.ai ingest instead.
+export const PVUV_SITE_ID = "BJNybF8h";
+export const PVUV_SCRIPT_SRC = "https://analytics.rainsland.ai/f.js";
+export const PVUV_INGEST_URL = "https://in.rainsland.ai";
 
 export const googleAnalyticsBootstrap = `
   window.dataLayer = window.dataLayer || [];
@@ -30,6 +35,8 @@ export const outboundClickTracking = `
       window.gtag('event', 'outbound_click', { offer_id: offerId, page_path: location.pathname, transport_type: 'beacon' });
     }
     if (typeof window.clarity === 'function') window.clarity('event', 'outbound_click');
+    // pvuv counts only cross-site links as outbound_click (a reserved name), so /out/ needs its own event
+    if (typeof window.pvuv === 'function') window.pvuv('event', 'buy_click', { offer_id: offerId, page_path: location.pathname });
   }, true);
 `;
 
@@ -46,6 +53,14 @@ export function AnalyticsTags() {
       <Script id="microsoft-clarity" strategy="afterInteractive">
         {clarityBootstrap}
       </Script>
+      <Script
+        id="pvuv"
+        src={PVUV_SCRIPT_SRC}
+        strategy="afterInteractive"
+        data-site={PVUV_SITE_ID}
+        data-api={PVUV_INGEST_URL}
+        data-spa="true"
+      />
       <Script id="outbound-click-tracking" strategy="afterInteractive">
         {outboundClickTracking}
       </Script>
