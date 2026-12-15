@@ -195,10 +195,14 @@ export function compareCollectedSubscriptionPrices(a: OfficialSubscriptionPrice,
     : 0);
 }
 
-/** Sort collected exact amounts in CNY, official site first within a same price; records without a usable conversion follow. */
+/**
+ * Sort collected exact amounts in CNY, official site first within a same price; records without a usable conversion follow.
+ * One quote read from an old and a new source page (Claude Max moved to claude.com/pricing on 2026-12-15) is shown by its newer reading.
+ */
 export function sortCollectedSubscriptionPrices(rows: OfficialSubscriptionPrice[]): OfficialSubscriptionPrice[] {
   return [...rows].sort((a, b) => compareCollectedSubscriptionPrices(a, b)
     || a.countryCode.localeCompare(b.countryCode) || a.channel.localeCompare(b.channel)
+    || new Date(b.verifiedAt).getTime() - new Date(a.verifiedAt).getTime()
     || a.id.localeCompare(b.id));
 }
 

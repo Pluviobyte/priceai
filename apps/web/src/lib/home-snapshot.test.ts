@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createAsyncCache, createStaleWhileRevalidate } from "./async-cache";
 import {buildHomeBaseline, readHomeSnapshot, type HomeOffer, type HomeSnapshot} from "./home-snapshot";
-import { getOfficialSubscriptionPriceStatus, selectOfficialSubscriptionReference } from "./public-pricing";
+import { getOfficialSubscriptionPriceStatus, selectCollectedSubscriptionMinimum, selectOfficialSubscriptionReference } from "./public-pricing";
 
 const emptySnapshot = (): HomeSnapshot => ({ baseline: [], changes: [], coverage: {
  verifiedOfferCount:0,activeSourceCount:0,officialVendorCount:0,publishedAt:null,
@@ -77,6 +77,21 @@ test("a blocked official site keeps its dated list price as the reference, never
  // A current reading still wins over the older one.
  const fresh = {...grok,id:"grok-fresh",amount:"35",cnyEstimate:"233",verifiedAt:new Date(now-day),collectionStatus:null};
  assert.equal(buildHomeBaseline([grok,fresh],[]).find(r=>r.slug==="supergrok")!.official?.cny,233);
+});
+
+test("the same quote from an old and a new source page shows its newer reading", () => {
+ const day = 86_400_000, now = Date.now();
+ const row = (id: string, ageDays: number, evidenceUrl: string): import("./public-pricing").OfficialSubscriptionPrice => ({
+  id,vendor:"anthropic",planCode:"claude-max-5x-monthly",planName:"Claude Max 5x",billingPeriod:"month",
+  channel:"web",countryCode:"US",currency:"USD",priceKind:"exact",amount:"100",lowerAmount:null,upperAmount:null,
+  cnyEstimate:"669.2",rawPlanName:"Max",appId:null,evidenceUrl,verifiedAt:new Date(now-ageDays*day),
+  exchangeRateDate:new Date(now).toISOString().slice(0,10),exchangeRateUrl:null,historyCount:1,
+  evidence:{billingPeriod:"month",billingEvidenceUrl:evidenceUrl},
+ });
+ // "0-old" sorts before "z-new" by id, so only the reading time can put the new one first.
+ const rows = [row("0-old",46,"https://support.claude.com/max"), row("z-new",0,"https://claude.com/pricing")];
+ assert.equal(selectCollectedSubscriptionMinimum(rows)?.id,"z-new");
+ assert.equal(selectCollectedSubscriptionMinimum([...rows].reverse())?.id,"z-new");
 });
 
 test("homepage returns an uncached degraded snapshot when pointer verification fails", async () => {
