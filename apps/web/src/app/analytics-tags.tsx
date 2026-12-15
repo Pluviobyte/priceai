@@ -2,11 +2,10 @@ import Script from "next/script";
 
 export const GOOGLE_ANALYTICS_MEASUREMENT_ID = "G-2S4H99HX65";
 export const CLARITY_PROJECT_ID = "yl5tdfvwjh";
-// Self-hosted pvuv.ai (analytics.rainsland.ai serves f.js, in.rainsland.ai takes the events).
-// data-api must stay: without it the SDK reports to the hosted pvuv.ai ingest instead.
-export const PVUV_SITE_ID = "BJNybF8h";
-export const PVUV_SCRIPT_SRC = "https://analytics.rainsland.ai/f.js";
-export const PVUV_INGEST_URL = "https://in.rainsland.ai";
+// Hosted pvuv.ai (dashboard at www.pvuv.ai). The site id is public; ingest only accepts priceai.io.
+export const PVUV_SITE_ID = "7V3n9tYg";
+export const PVUV_SCRIPT_SRC = "https://www.pvuv.ai/f.js";
+export const PVUV_INGEST_URL = "https://in.pvuv.ai";
 
 export const googleAnalyticsBootstrap = `
   window.dataLayer = window.dataLayer || [];

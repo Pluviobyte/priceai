@@ -19,9 +19,9 @@ test("analytics tags target the configured PriceAI projects", () => {
   assert.match(clarityBootstrap, /https:\/\/www\.clarity\.ms\/tag\//);
   assert.match(clarityBootstrap, /"yl5tdfvwjh"/);
 
-  assert.equal(PVUV_SITE_ID, "BJNybF8h");
-  assert.equal(PVUV_SCRIPT_SRC, "https://analytics.rainsland.ai/f.js");
-  assert.equal(PVUV_INGEST_URL, "https://in.rainsland.ai");
+  assert.equal(PVUV_SITE_ID, "7V3n9tYg");
+  assert.equal(PVUV_SCRIPT_SRC, "https://www.pvuv.ai/f.js");
+  assert.equal(PVUV_INGEST_URL, "https://in.pvuv.ai");
 });
 
 test("buy-link clicks are reported once per click with the offer id", () => {
