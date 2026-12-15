@@ -37,8 +37,12 @@ export function landingStatsKey(slug: string, key: DeliveryKey): string {
 const IN_STOCK = `o.availability_state='purchasable' and o.offer_verified_at>now()-interval '24 hours'
   and o.stock_state in ('in_stock','low_stock','unknown')`;
 
-/** One read covers every landing page: the sitemap, the product page links and the pages share it. */
-export async function loadDeliveryLandingStats(generationId: string | null, read: typeof query = query): Promise<DeliveryLandingStatsBySlug> {
+/**
+ * One read covers every landing page: the sitemap, the product page links and the pages share it.
+ * A brand hub reads the same figures for its own tiers, some of which have no landing page.
+ */
+export async function loadDeliveryLandingStats(generationId: string | null, read: typeof query = query,
+  slugs: readonly string[] = Object.keys(LANDING_PRODUCTS)): Promise<DeliveryLandingStatsBySlug> {
   const kinds = Object.values(DELIVERY_KINDS);
   const rows = await read<StatsRow>(`with listed as (
       select p.slug,p.display_name name,p.brand,o.offer_mode,o.price,o.currency,o.source_id,o.offer_verified_at,
@@ -66,7 +70,7 @@ export async function loadDeliveryLandingStats(generationId: string | null, read
         from comparable group by slug,offer_mode)
     select counted.*,coalesce(priced.compared,0) compared,priced.lower_quartile,priced.median,priced.upper_quartile
       from counted left join priced using (slug,offer_mode)`,
-    [generationId, Object.keys(LANDING_PRODUCTS), kinds.map(kind => kind.mode), COMPARABLE_DAYS[0], COMPARABLE_DAYS[1], LIMITED_OFFER_PATTERN]);
+    [generationId, slugs, kinds.map(kind => kind.mode), COMPARABLE_DAYS[0], COMPARABLE_DAYS[1], LIMITED_OFFER_PATTERN]);
   const number = (value: string | null) => {
     const parsed = value === null ? Number.NaN : Number(value);
     return Number.isFinite(parsed) ? parsed : null;
