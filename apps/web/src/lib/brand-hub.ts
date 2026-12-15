@@ -1,4 +1,5 @@
 import { officialPriceHref } from "./official-subscription-links";
+import { CHATGPT_LISTING_GLOSSARY, type ListingGlossary } from "./listing-glossary";
 import { commonPriceRange, isIndexableLanding, landingPath, landingProduct, type DeliveryKey, type DeliveryLandingStats } from "./delivery-landing";
 
 // "gpt会员", "chatgpt价格" and "gpt pro价格" ask what every tier of one product costs. A product
@@ -33,6 +34,8 @@ export interface BrandHub {
   /** Where the full official description lives. */
   officialNote: string;
   guide?: { href: string; label: string };
+  /** The words this brand's listings use, for buyers reading a shop title. */
+  glossary?: ListingGlossary;
 }
 
 export const BRAND_HUBS: Readonly<Record<string, BrandHub>> = {
@@ -55,7 +58,8 @@ export const BRAND_HUBS: Readonly<Record<string, BrandHub>> = {
       "长期使用优先自己官方订阅或自己账号代充，成品号适合短期、明确知道可能失效的场景。",
     ],
     officialNote: "各档的具体额度和功能以 OpenAI 官方说明为准，官方价格页附每条价格的来源链接。",
-    guide: { href: "/guides/chatgpt-subscription-options", label: "ChatGPT 获取方式指南" },
+    guide: { href: "/guides/chatgpt-subscription-options", label: "ChatGPT 怎么买：代充、成品号、Team 车位" },
+    glossary: CHATGPT_LISTING_GLOSSARY,
   },
 };
 

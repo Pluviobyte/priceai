@@ -1,8 +1,14 @@
-// Guide articles. Each section is [anchor id, heading, paragraphs, optional checklist].
+// Guide articles. Each section is [anchor id, heading, paragraphs, optional checklist, optional
+// quoted listing and table].
 // Plan names and prices quoted here are the US list prices PriceAI verifies on the vendors'
 // own pages; the official-prices page carries the current figures and their evidence.
 
-export type GuideSection = [id: string, title: string, paragraphs: string[], checklist?: string[]];
+export interface GuideTable { head: string[]; rows: string[][] }
+
+/** A real listing title quoted before a table that decodes it, and the paragraphs after. */
+export interface GuideExtra { listing?: string; table?: GuideTable; after?: string[] }
+
+export type GuideSection = [id: string, title: string, paragraphs: string[], checklist?: string[] | undefined, extra?: GuideExtra];
 
 export interface Guide {
   title: string;
@@ -39,7 +45,7 @@ export const guides: Record<string, Guide> = {
         "更新时间：长时间没更新的低价，很可能已经下架或缺货。",
       ]],
     ],
-    related: [["/channels", "查看卡网同规格报价"], ["/official-prices", "查看官方地区价"], ["/guides/chatgpt-subscription-options", "ChatGPT 获取方式"]],
+    related: [["/channels", "查看卡网同规格报价"], ["/official-prices", "查看官方地区价"], ["/guides/chatgpt-subscription-options", "ChatGPT 怎么买"]],
   },
   "ai-subscription-region-price-risks": {
     title: "官方地区价风险",
@@ -179,19 +185,60 @@ export const guides: Record<string, Guide> = {
     related: [["/guides/apple-id-ai-subscription", "Apple ID 订阅 AI"], ["/channels?mode=redeem_code", "查看兑换码报价"]],
   },
   "are-ai-subscription-card-shops-reliable": {
-    title: "卡网渠道靠谱吗",
-    description: "把卡网理解成信息源和交易入口：如何判断一家店是否可信、下单前看什么、出了问题怎么处理。",
-    intro: "卡网（发卡平台上的店铺）里既有长期稳定经营的商家，也有卖完就跑的店。平台本身只提供发货系统，并不为每家店的商品负责。",
+    title: "卡网靠谱吗：先看懂商品标题、质保和售后再下单",
+    description: "卡网商品标题怎么看：直充、成品号、质保首登、质保订阅、封号不质保分别是什么意思，商家故意写错的词怎么认，下单前核对什么、出了问题怎么处理。",
+    intro: "卡网（发卡平台上的店铺）里既有做了很久的老店，也有卖完就跑的新店。平台只提供发货系统，不替每家店的商品担保。判断一家店之前，先要看懂它到底在卖什么，答案大多就写在那一行标题里。",
     sections: [
-      ["evidence", "先看可核验的信息", [
+      ["read", "先把标题拆成四个问题", [
+        "卡网标题会把交付方式、质保、付款渠道全塞进一行。不用背词，顺着四个问题拆：到手的是什么（代充、成品号、卡密、共享）；能用多久（日抛、质保 N 天、全程）；出了问题赔不赔（质保首登、质保订阅、封号双保）；用之前还缺什么（接码、2FA、邮箱、能不能网页登录）。",
+        "拿一条在售的 ChatGPT Plus 代充标题试一下：",
+      ], undefined, {
+        listing: "Plus 稳定正规渠道直充1（质保订阅，封号不质保，不支持提前续费）",
+        table: { head: ["标题里的词", "它在说什么"], rows: [
+          ["直充", "会员开到你自己的账号上，账号一直是你的。"],
+          ["质保订阅", "会员期内掉了订阅，商家负责补。"],
+          ["封号不质保", "账号被官方封了，不赔。"],
+          ["不支持提前续费", "现在还有会员的号不能叠加，要等到期再充。"],
+        ] },
+        after: ["合起来，这是一份“账号归你、掉订阅包补、封号自负”的代充。它和一个便宜但只保首次登录的成品号，买到的是两种完全不同的东西，不能只比价格。"],
+      }],
+      ["spelling", "商家故意写错的词", [
+        "发卡平台会过滤品牌名和一些敏感词，商家就换着写法躲过去。看到下面这些写法，说的其实是同一样东西：",
+      ], undefined, {
+        table: { head: ["标题里的写法", "实际是"], rows: [
+          ["Gplus、GP-T、鸡pt、🐔皮", "ChatGPT"],
+          ["Gr00k、Gork", "Grok"],
+          ["Co dex", "Codex"],
+          ["接马、接🐎", "接码（手机号验证）"],
+          ["代冲、官冲、秒冲", "代充、官充、秒充"],
+          ["不t", "不踢人"],
+        ] },
+        after: ["PriceAI 归类时会把这些写法认回原来的产品，所以写成 Gplus 的报价，也会出现在 ChatGPT Plus 的报价列表里。"],
+      }],
+      ["warranty", "质保写法对照", [
+        "同样写着“质保”，管的范围差很多。比价之前先把质保对齐，否则就是拿 1 小时的号和 30 天的号比价格。PriceAI 能从商品信息里识别的，会在报价上标出来：",
+      ], undefined, {
+        table: { head: ["标题里的写法", "意思", "PriceAI 标签"], rows: [
+          ["无质保 / 不质保", "出了问题都不管。", "无质保"],
+          ["质保首登 / 只保首登", "只保证第一次能登录，之后掉会员、封号都不管。", "仅保首次登录"],
+          ["质保 N 小时 / 质保 N 天", "写明售后时长，过了就不管。", "固定时长质保"],
+          ["质保订阅 / 全程质保", "会员期内掉订阅包补，通常不包括封号。", "订阅期质保"],
+          ["封号双保 / 质保封号和订阅", "掉订阅和封号都管。", "—"],
+          ["不保降智限流", "模型变笨、被限速都不算售后问题。", "—"],
+          ["不可囤", "买了要马上用，放久了失效不管。", "不可囤积"],
+          ["不退不换", "下单后不能退款。", "不支持退款"],
+        ] },
+      }],
+      ["evidence", "再看可核验的信息", [
         "PriceAI 的每条报价都保留原始店铺、原始商品标题、库存、交付方式和最近确认时间，并显示这家店被收录了多久。收录越久、商品越多、长期有货的店，通常比新开的单品小店更稳定。",
       ], [
         "店铺是否留有售后联系方式或售后群，群里是否活跃。",
-        "商品描述是否写清期限、交付格式和售后范围。",
-        "是否标注“质保首登”（只保证第一次能登录）还是“质保订阅期”。",
+        "商品说明是否写清期限、交付格式和售后范围，和标题有没有矛盾。",
+        "质保写的是首登、固定时长，还是订阅期。",
         "所在发卡平台是否提供投诉与退款通道。",
       ]],
       ["risk", "控制交易风险", [
+        "比价时先对齐交付方式和质保，再比价格。PriceAI 的默认最低价只算代充、成品号、卡密和团队席位，不算拼车、镜像、反代和能识别出来的短期号。",
         "第一次在一家店购买时先小额试单，不要一次买长期。价格明显低于同规格其他报价时，先读完商品说明，确认不是短效号、资格号或共享号。",
         "不要脱离平台私下转账；一旦脱离平台，平台的投诉与退款保障也随之失效。",
       ]],
@@ -200,35 +247,67 @@ export const guides: Record<string, Guide> = {
         "之后可以回到 PriceAI，在该商品的报价行点击举报并补充证据；核实后会下架异常商品，反复出现问题的店铺会停止收录。",
       ]],
     ],
-    related: [["/channels", "查看卡网报价"], ["/account-safety", "账号防封指南"], ["/methodology", "PriceAI 如何收录与排序"]],
+    related: [["/channels", "查看卡网报价"], ["/channels?category=chatgpt&warranty=subscription_period", "只看订阅期质保的 ChatGPT 报价"], ["/brands/openai", "ChatGPT 会员价格与标题用词"], ["/guides/chatgpt-subscription-options", "ChatGPT 怎么买"], ["/account-safety", "账号防封指南"], ["/methodology", "PriceAI 如何收录与排序"]],
   },
   "chatgpt-subscription-options": {
-    title: "ChatGPT 获取方式",
-    description: "ChatGPT Go、Plus、Pro、Team，以及官方订阅、代充、成品号、半价资格号、共享账号分别是什么，怎么选。",
-    intro: "同样叫 ChatGPT 会员，套餐和获取方式的组合有十几种。先选套餐，再选获取方式，最后才是比价格。",
+    title: "ChatGPT 怎么买：代充、成品号、Team 车位和官方订阅的区别",
+    description: "ChatGPT 代充、成品号、卡密、Team 车位、半价资格号、拼车分别是什么，账号归谁、质保怎么看、要用 Codex 该选哪种。附真实商品标题拆解。",
+    intro: "在卡网搜 ChatGPT，会看到这样的标题：「Team 5x 二车长效车｜不提不拉到空间炸｜质保空间爆炸两小时｜不保降智限流｜额度500-1000刀」。看不懂没关系，按顺序来：先选套餐，再选获取方式，最后才比价格。",
     sections: [
       ["plans", "先选套餐", [
         "Go：入门付费档，比免费版额度更高，适合轻度使用。",
         "Plus：最常见的个人套餐，美国官网 20 美元/月。",
-        "Pro：重度使用档，美国官网 100 美元/月起，可选多个用量档位。",
+        "Pro：重度使用档，美国官网 100 美元/月起，分 5x、20x 和 500 几个用量档位。",
         "Team / Business：按席位计费的团队套餐，账号由团队管理员管理。",
-        "具体额度和功能以 OpenAI 官方说明为准，PriceAI 的官方订阅页列出当前各地区价格与来源。",
+        "具体额度和功能以 OpenAI 官方说明为准。各档的官网价、最低地区价，以及代充、成品号的常见价，在 ChatGPT 会员价格页一张表里对照。",
       ]],
       ["routes", "再选获取方式", [
-        "官方订阅：自己在官网或 App 内付款，账号与订单完全属于你。",
-        "代充：把自己的账号交给商家（或提供兑换链接）由商家付款开通。账号是你的，但付款渠道由商家决定，若付款来源出问题，订阅可能被取消。",
-        "成品号：商家交付一个已开通的账号。开箱即用，但邮箱与账号最初不属于你，质保常常只到首次登录。",
-        "半价资格号：一个有首月半价资格的账号，本身不含订阅，需要你自己按半价付款开通。它的价格不能和 Plus 订阅直接比较，PriceAI 单独列为“ChatGPT Plus 半价资格号”。",
-        "共享与镜像：多人共用一个账号或通过镜像站使用，价格最低，可用额度被分摊，隐私和稳定性最弱。",
+        "同一个 Plus，买法不同，账号归谁、出了问题找谁都不一样：",
+      ], undefined, {
+        table: { head: ["买法", "账号归谁", "到手后要做什么", "主要风险"], rows: [
+          ["官方订阅", "你自己", "自己在官网或 App 里付款。", "要有能用的支付方式；不同地区标价不同。"],
+          ["代充 / 直充", "你自己", "把账号或兑换链接交给商家，等它开通。", "付款渠道出问题时订阅可能被取消；常见“质保订阅，封号不质保”。"],
+          ["卡密 / CDK", "你自己", "自己去指定页面兑换。", "看清能兑换到什么账号、码能放多久。"],
+          ["成品号", "商家注册，交给你", "改密码、存好 2FA，确认能不能换绑邮箱。", "质保常常只到首次登录。"],
+          ["Team 车位", "团队管理员", "用自己的邮箱被拉进团队，或拿到团队里的一个号。", "团队空间随时可能失效，有的会定时踢人。"],
+          ["半价资格号", "商家注册，交给你", "自己再付半价开通。", "本身不含会员，不能和 Plus 比价。"],
+          ["拼车 / 镜像", "多人共用，或第三方网站", "直接用。", "额度大家分，隐私最弱。"],
+        ] },
+        after: ["代充和成品号怎么取舍：在售的 Plus 成品号里，约 30% 只保首次登录或质保不超过 1 天，约三分之一写了 30 天以上或质保订阅（PriceAI 2026-12-15 统计 4,110 条）。代充的账号一直是你的，出了问题换一家再充就行；成品号失效了，号里的对话也跟着没了。"],
+      }],
+      ["team", "Team 车位怎么看", [
+        "在售的 ChatGPT 报价里有 1,500 多条带 Team，这类标题用的说法最多。把开头那条标题拆开：",
+      ], undefined, {
+        listing: "Team 5x 二车长效车｜不提不拉到空间炸｜质保空间爆炸两小时｜不保降智限流｜额度500-1000刀",
+        table: { head: ["标题里的词", "意思"], rows: [
+          ["Team 5x / 10x", "商家标的额度档位，具体给多少额度以商品说明为准，常和“额度 500–1000 刀”这类说法写在一起。"],
+          ["头车 / 二车 / 三车", "同一批团队空间的上车批次，头车是第一轮。"],
+          ["长效车 / 不踢 / 不t", "不按时间踢人，一直用到团队空间失效为止。"],
+          ["轮转 / 定时踢 / 过夜车", "写明几点把你移出团队，例如“15号中午12点踢”。"],
+          ["空间炸 / 空间爆炸 / 炸车", "整个团队空间失效，车上所有人一起掉。"],
+          ["质保空间爆炸两小时", "只有下单后 2 小时内空间失效才补。"],
+          ["不保降智限流", "模型变笨、被限速都不算售后问题。"],
+          ["母号 / 子号", "母号是团队的管理员账号，可以拉人进来；子号是被拉进团队的成员。"],
+        ] },
+        after: ["所以“长效”说的是不会被定时踢，不是能用满一个月：有的标题直接写“等空间死”，标题里常见的炸车质保也只有半小时到两小时。低价 Team 车位适合临时补额度，不适合当主力。PriceAI 把这些都归到 ChatGPT Team，不和 Plus 比价。"],
+      }],
+      ["codex", "要用 Codex，先看接码", [
+        "在售的 ChatGPT 报价里有 4,800 多条标题提到 Codex。不少商家注明：没做过手机号验证（未接码）的号，登录 Codex 时要先验证手机号。卡网几乎都把“码”写成“马”或 🐎，“已接马”就是已接码。",
+      ], [
+        "要写代码：选标着“已接马 / 已接码”的号。",
+        "看到“codex未接码”“登录codex需验证手机号”：要自己准备能收验证码的手机号。",
+        "“仅反代”的号只能接进反代程序当 API 用，不能在网页或 App 里登录。",
       ]],
       ["choose", "怎么选", [], [
-        "长期主力使用：优先官方订阅，其次自己账号代充。",
-        "想低价试用：小额购买短期成品号，明确知道它可能很快失效。",
-        "只是偶尔用：共享或镜像足够，但不要在里面存放隐私内容。",
-        "团队使用：直接选 Team / Business，席位由团队管理。",
+        "长期主力用：官方订阅，或者自己账号代充；代充先看清是不是“质保订阅”。",
+        "想马上用、能接受随时失效：成品号，先买短期的，看清质保是首登还是 N 天。",
+        "要用 Codex 写代码：选已接码的号。",
+        "只是偶尔问几句：拼车或镜像够用，但不要在里面放隐私内容。",
+        "团队使用：正规的 Team / Business 席位；低价 Team 车位只当临时额度。",
+        "看到“半价”：先分清是只给资格的资格号，还是已经开好会员的号。",
       ]],
     ],
-    related: [["/products/chatgpt-plus", "ChatGPT Plus 报价"], ["/products/chatgpt-plus-eligibility", "Plus 半价资格号报价"], ["/official-prices", "ChatGPT 官方价格"]],
+    related: [["/brands/openai", "ChatGPT 各档会员价格"], ["/products/chatgpt-plus", "ChatGPT Plus 报价"], ["/products/chatgpt-team", "ChatGPT Team 报价"], ["/products/chatgpt-plus-eligibility", "Plus 半价资格号报价"], ["/guides/are-ai-subscription-card-shops-reliable", "卡网靠谱吗"], ["/official-prices", "ChatGPT 官方价格"]],
   },
   "api-transit": {
     title: "API 中转站怎么比较",

@@ -104,9 +104,9 @@ export default function GuidesPage() {
     <h2 id="next-reading">继续阅读</h2>
     <div className="priceai-doc-reading-list">
       <Link href="/guides/why-ai-subscription-prices-differ"><strong>AI 订阅价格为什么差很多</strong><span>拆开官网正价、地区价、资格价与渠道价。</span></Link>
-      <Link href="/guides/are-ai-subscription-card-shops-reliable"><strong>卡网渠道靠谱吗</strong><span>学习下单前需要检查的来源与售后事实。</span></Link>
+      <Link href="/guides/are-ai-subscription-card-shops-reliable"><strong>卡网靠谱吗</strong><span>看懂商品标题、质保写法和售后，再下单。</span></Link>
       <Link href="/guides/how-to-subscribe-ai-officially"><strong>如何自己完成官方订阅</strong><span>理解官网、应用商店和支付方式的官方路径。</span></Link>
-      <Link href="/guides/chatgpt-subscription-options"><strong>ChatGPT 获取方式</strong><span>区分 Plus、Pro、Team、成品号与代充。</span></Link>
+      <Link href="/guides/chatgpt-subscription-options"><strong>ChatGPT 怎么买</strong><span>代充、成品号、Team 车位、接码分别是什么，怎么选。</span></Link>
     </div>
   </GuideShell>;
 }

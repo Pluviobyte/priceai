@@ -38,7 +38,7 @@ const navGroups = [
     links: [
       { label: "AI 订阅价格为什么差很多", href: "/guides/why-ai-subscription-prices-differ", slug: "why-ai-subscription-prices-differ" },
       { label: "官方地区价风险", href: "/guides/ai-subscription-region-price-risks", slug: "ai-subscription-region-price-risks" },
-      { label: "ChatGPT 获取方式", href: "/guides/chatgpt-subscription-options", slug: "chatgpt-subscription-options" },
+      { label: "ChatGPT 怎么买", href: "/guides/chatgpt-subscription-options", slug: "chatgpt-subscription-options" },
     ],
   },
   {
@@ -56,7 +56,7 @@ const navGroups = [
     links: [
       { label: "订阅 AI 需要什么支付卡", href: "/guides/visa-card-for-ai-subscription", slug: "visa-card-for-ai-subscription" },
       { label: "AI 订阅礼品卡限制", href: "/guides/ai-subscription-gift-card", slug: "ai-subscription-gift-card" },
-      { label: "卡网渠道靠谱吗", href: "/guides/are-ai-subscription-card-shops-reliable", slug: "are-ai-subscription-card-shops-reliable" },
+      { label: "卡网靠谱吗", href: "/guides/are-ai-subscription-card-shops-reliable", slug: "are-ai-subscription-card-shops-reliable" },
       { label: "账号防封指南", href: "/account-safety", slug: "account-safety" },
     ],
   },

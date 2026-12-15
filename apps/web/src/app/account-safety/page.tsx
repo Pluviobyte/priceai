@@ -66,7 +66,7 @@ export default function AccountSafetyPage() {
       <li>第三方购买的账号：保留订单号、付款记录和聊天截图，先联系店铺按约定质保处理；售后无响应时到发卡平台投诉。</li>
       <li>回到 PriceAI，在对应报价行点击举报并补充证据。核实后我们会下架异常商品，反复出现问题的店铺会停止收录。</li>
     </ol>
-    <div className="priceai-doc-inline-actions"><Link href="/channels">查看同规格报价</Link><Link href="/guides/are-ai-subscription-card-shops-reliable">卡网渠道靠谱吗</Link><Link href="/official-prices">官方订阅价格</Link></div>
+    <div className="priceai-doc-inline-actions"><Link href="/channels">查看同规格报价</Link><Link href="/guides/are-ai-subscription-card-shops-reliable">卡网靠谱吗</Link><Link href="/official-prices">官方订阅价格</Link></div>
     <p className="priceai-doc-back"><Link href="/guides">← 返回指南目录</Link>　<Link href="/">返回 PriceAI 主站</Link></p>
   </GuideShell>;
 }

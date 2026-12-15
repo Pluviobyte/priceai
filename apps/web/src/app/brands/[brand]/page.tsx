@@ -7,6 +7,7 @@ import {
   isIndexableHub, yuan, type BrandHub, type HubTierFacts,
 } from "@/lib/brand-hub";
 import { getBrandHubFacts } from "@/lib/brand-hub-data";
+import type { ListingGlossary } from "@/lib/listing-glossary";
 import { commonPriceMethod, type DeliveryLandingStats } from "@/lib/delivery-landing";
 import { SiteFooter } from "../../site-footer";
 import styles from "./brand-hub.module.css";
@@ -69,6 +70,33 @@ function DeliveryCell({ stats, href }: { stats: DeliveryLandingStats | null; hre
   return href ? <Link href={href}>{body}</Link> : <span>{body}</span>;
 }
 
+function GlossarySection({ platform, glossary }: { platform: string; glossary: ListingGlossary }) {
+  const { example } = glossary;
+  return <section className={styles.glossary} aria-labelledby="listing-words">
+    <h2 id="listing-words">看懂 {platform} 商品标题</h2>
+    <p className={styles.glossaryIntro}>{glossary.intro}</p>
+    <figure className={styles.example}>
+      <figcaption>先看一条真实标题</figcaption>
+      <blockquote>{example.title}</blockquote>
+      <dl>{example.parts.map(([piece, meaning]) => <div key={piece}><dt>{piece}</dt><dd>{meaning}</dd></div>)}</dl>
+      <p>{example.verdict}</p>
+    </figure>
+    {glossary.groups.map(group => <section key={group.id} className={styles.termGroup} aria-labelledby={`words-${group.id}`}>
+      <h3 id={`words-${group.id}`}>{group.question}</h3>
+      <div className={styles.termTable}><table>
+        <thead><tr><th>标题里写</th><th>意思</th><th>买前看什么</th><th>PriceAI 怎么处理</th></tr></thead>
+        <tbody>{group.terms.map(term => <tr key={term.term}>
+          <th scope="row">{term.term}</th>
+          <td data-label="意思">{term.meaning}</td>
+          <td data-label="买前看什么">{term.check}</td>
+          <td data-label="PriceAI 怎么处理">{term.priceai ?? <span className={styles.muted}>—</span>}</td>
+        </tr>)}</tbody>
+      </table></div>
+    </section>)}
+    <p className={styles.note}>词和数字来自 PriceAI 收录的 {glossary.counted.toLocaleString("zh-CN")} 条在售 {platform} 报价（{glossary.countedOn} 统计），只是统计，不代表 PriceAI 为哪家店担保。{glossary.more && <> <Link href={glossary.more.href}>{glossary.more.label} ›</Link></>}</p>
+  </section>;
+}
+
 async function BrandHubPage({ hub }: { hub: BrandHub }) {
   const [facts, products] = await Promise.all([
     getBrandHubFacts(hub).catch(() => null),
@@ -126,6 +154,8 @@ async function BrandHubPage({ hub }: { hub: BrandHub }) {
         <p>代充是把订阅开到你自己的账号上；成品号是商家注册好、已开通的账号。两者价格不能直接比，质保和风险也不同。PriceAI 只采集和整理公开报价，不卖货，也没有逐一验证店铺是否可靠。</p>
       </section>
     </div>
+
+    {hub.glossary && <GlossarySection platform={hub.platform} glossary={hub.glossary} />}
 
     {others.length > 0 && <section className={styles.others}>
       <h2>其他 {hub.platform} 相关商品</h2>
