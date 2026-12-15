@@ -498,7 +498,15 @@ async function loadOfficialSubscriptionSnapshot(read: typeof query) {
   };
 }
 
-const cachedOfficialSnapshot = createOfficialSnapshotCache(() => loadOfficialSubscriptionSnapshot(query));
+// Next.js loads each route's bundle on its own, so a module-level cache would be one copy per
+// route: the page, the plan pages and the evidence endpoint would each read the database for the
+// same snapshot. One process-wide copy lets a cell's evidence open from what the page already read.
+const globalForOfficialSnapshot = globalThis as typeof globalThis & {
+  priceRadarOfficialSnapshot?: () => ReturnType<typeof loadOfficialSubscriptionSnapshot>;
+};
+const cachedOfficialSnapshot = globalForOfficialSnapshot.priceRadarOfficialSnapshot
+  ?? createOfficialSnapshotCache(() => loadOfficialSubscriptionSnapshot(query));
+globalForOfficialSnapshot.priceRadarOfficialSnapshot = cachedOfficialSnapshot;
 
 export function getOfficialSubscriptionSnapshot(read: typeof query = query) {
   return read === query ? cachedOfficialSnapshot() : loadOfficialSubscriptionSnapshot(read);

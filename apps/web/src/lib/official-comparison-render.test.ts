@@ -22,7 +22,8 @@ test("official comparison bounds initial HTML and cells even when all regions ar
   const html = await render();
   // 12 combinations, 30 regions each, plus the one 官方底价 cell that summarises them.
   assert.ok((html.match(/<td/g) ?? []).length <= 372, "render at most 12 combinations and 30 regions");
-  assert.ok(Buffer.byteLength(html) < 1_000_000, "empty matrix must stay under 1 MB");
+  assert.ok(Buffer.byteLength(html) < 250_000, "the matrix ships its evidence closed and empty");
+  assert.doesNotMatch(html, /Test fixture/, "check reasons load when a cell is opened, not with the table");
   assert.match(html, /继续看后/);
 });
 

@@ -1,5 +1,4 @@
-import { officialPriceHref } from "@/lib/official-subscription-links";
-import { OfficialSourceLink } from "./source-link";
+import { EvidenceDisclosure } from "./evidence-disclosure";
 import { comparisonPage } from "@/lib/comparison-pagination";
 import Form from "next/form";
 import Link from "next/link";
@@ -15,13 +14,10 @@ const vendorIcons: Record<string, ModelIconName> = { openai: "openai", anthropic
 const channels: Record<string, string> = { web: "官网直购", app_store: "iOS Store", google_play: "Google Play" };
 const periods: Record<string, string> = { month: "月付", year: "年付", one_time: "一次性" };
 const statuses: Record<string, string> = { price_anomaly: "源站金额异常 · 待核验", fetch_failed: "来源暂不可读", regional_checkout_required: "需登录或应用商店核验", price_not_public: "未公开精确价", ambiguous_sku: "套餐周期待核验", billing_unverified: "公开内购金额 · 周期待核验", sku_not_listed: "公开列表未列出", not_available: "来源未提供地区页面", storefront_redirected: "商店重定向 · 未采集", country_fallback: "页面回落到其他地区 · 未采集", currency_mismatch: "币种不一致 · 未入库", currency_unknown: "币种无法确认 · 未入库", parser_drift: "页面结构变化 · 待修复", range_only: "仅公开价格区间" };
-const billingMethods: Record<string, string> = { explicit_sku_name: "内购名称明示周期", official_plan_document: "标准套餐周期依据（未验证账户结算）", same_country_vendor_page_match: "与同国官网金额一致（不能单独证明周期）", official_page_explicit_period: "官网页面明示按月", official_checkout_config_interval: "官网结算配置明示按月" };
-const taxLabels: Record<string, string> = { inclusive: "标价含税", exclusive: "标价不含税", checkout_required: "税费以结算页为准" };
 type Params = Record<string, string | string[] | undefined>;
 const first = (value: Params[string]) => (Array.isArray(value) ? value[0] : value) ?? "";
 const amount = (value: string | number) => Number(value).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const keyOf = (row: { vendor: string; planCode: string; channel: string; countryCode: string }) => `${row.vendor}:${row.planCode}:${row.channel}:${row.countryCode}`;
-const date = (value: Date) => value.toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false });
 
 /**
  * Two prices for the same plan are not the same offer if they were read at different
@@ -38,9 +34,8 @@ function ChannelBadge({ channel, vendor }: { channel: string; vendor: string }) 
   </span>;
 }
 
-function Cell({ row, check, monthly, lowest }: { row: Price | undefined; check: Check | undefined; monthly: boolean; lowest: boolean }) {
+function Cell({ cell, row, check, monthly, lowest }: { cell: string; row: Price | undefined; check: Check | undefined; monthly: boolean; lowest: boolean }) {
   const exact = row?.priceKind === "exact" && row.amount !== null && check?.status !== "price_anomaly";
-  const announcement = row?.evidenceUrl.includes("/introducing-chatgpt-go/");
   const divisor = monthly && row?.billingPeriod === "year" && hasVerifiedSubscriptionBilling(row) ? 12 : 1;
   const state = exact && row ? getOfficialSubscriptionPriceStatus(row) : statuses[check?.status ?? ""] ?? "尚未取得报价";
   return <div className={`${styles.quote}${lowest ? ` ${styles.lowest}` : ""}`}>
@@ -48,16 +43,7 @@ function Cell({ row, check, monthly, lowest }: { row: Price | undefined; check: 
     {exact && state && <em className={styles.state}>{state}</em>}
     {lowest && <em className={styles.best}>同渠道跨地区标价折算较低</em>}
     {exact && row && !hasVerifiedSubscriptionBilling(row) && <small>此金额尚不能认作目录所示周期的应付价</small>}
-    <details className={styles.evidence}><summary>{exact ? "来源与核验" : "查看原因"}</summary>
-      {row && <><p>{announcement ? "公告日期" : "价格核验"}：<time dateTime={row.verifiedAt.toISOString()}>{date(row.verifiedAt)}</time></p><p>原始内购名称：{row.rawPlanName}</p><p><Link href={officialPriceHref(row)}>查看套餐详情与官方入口 ›</Link></p><OfficialSourceLink url={row.evidenceUrl} />{row.exchangeRateDate && row.exchangeRateUrl && <p><a href={row.exchangeRateUrl} target="_blank" rel="noopener noreferrer nofollow">汇率日期 {row.exchangeRateDate} ↗</a></p>}</>}
-      {typeof row?.evidence?.billingEvidenceUrl === "string" && <div><OfficialSourceLink url={row.evidence.billingEvidenceUrl} label={billingMethods[String(row.evidence.billingEvidenceMethod)] ?? "计费周期依据"} /></div>}
-      {typeof row?.evidence?.taxTreatment === "string" && taxLabels[row.evidence.taxTreatment] && <p>{taxLabels[row.evidence.taxTreatment]}</p>}
-      {row?.evidence?.rolloutGated === true && <p>本币定价处于灰度，部分用户仍可能看到美元或欧元价</p>}
-      {Array.isArray(row?.evidence?.duplicateOf) && row.evidence.duplicateOf.length > 0 && <p>同名候选金额与 {row.evidence.duplicateOf.join("、")} 相同，尚不能确认是重复项</p>}
-      {row?.evidence?.resolvedBy === "vendor_monthly_amount" && Array.isArray(row.evidence.listedAmounts) && <p>同名内购项列出 {row.evidence.listedAmounts.map(String).join(" / ")}，旧记录曾按同国官网金额选择，现已撤回此周期推断</p>}
-      {check?.status === "range_only" && typeof check.evidence?.lowerText === "string" && <p>应用内购买区间：{String(check.evidence.lowerText)} – {String(check.evidence.upperText ?? "")}</p>}
-      {check ? <><p>{check.reason}</p><p>采集检查：{date(check.checkedAt)}</p><OfficialSourceLink url={check.evidenceUrl} label="被检查的官方页面" /></> : <p>没有本地区、套餐与渠道的采集检查记录；不代表免费或不能购买。</p>}
-    </details>
+    <EvidenceDisclosure cell={cell} exact={Boolean(exact)} />
   </div>;
 }
 
@@ -160,7 +146,7 @@ export function PriceComparison({ rows, checks, params, available }: { rows: Pri
         <thead><tr><th scope="col" className={styles.identity}>AI / 套餐 / 渠道</th>{visibleRegions.map(item => <th scope="col" key={item.code}>{item.name}<small>{item.code}</small></th>)}<th scope="col" className={styles.floor}>官方底价<small>全部地区最低</small></th></tr></thead>
         <tbody>{groups.map(({ plan, channel, cells, minimum, floor }, index) => <tr key={`${plan.planCode}:${channel}`} className={index === 0 || groups[index - 1]?.plan.planCode !== plan.planCode ? styles.groupStart : undefined}>
           <th scope="row" className={styles.identity}><span className={styles.vendor}>{vendors[plan.vendor]}</span><Link href={`/official-prices/regions?plan=${encodeURIComponent(plan.planCode)}`}>{plan.displayName}</Link><small>{periods[plan.billingPeriod]}{plan.billingPeriod === "year" ? " · 整年扣款" : ""}</small><ChannelBadge channel={channel} vendor={plan.vendor} /></th>
-          {cells.map(({ region, row, check }) => <td key={region.code}><Cell row={row} check={check} monthly={monthly} lowest={Boolean(row && matchingRegions.length > 1 && isFreshOfficialSubscriptionPrice(row) && hasCurrentCnyEstimate(row) && minimum !== null && Number(row.cnyEstimate) === minimum)} /></td>)}
+          {cells.map(({ region, row, check }) => <td key={region.code}><Cell cell={keyOf({ ...plan, channel, countryCode: region.code })} row={row} check={check} monthly={monthly} lowest={Boolean(row && matchingRegions.length > 1 && isFreshOfficialSubscriptionPrice(row) && hasCurrentCnyEstimate(row) && minimum !== null && Number(row.cnyEstimate) === minimum)} /></td>)}
           <td className={styles.floor}>{floor?.row ? <div className={styles.quote}>
             <strong>≈ ¥{amount(Number(floor.row.cnyEstimate) / (monthly && floor.row.billingPeriod === "year" && hasVerifiedSubscriptionBilling(floor.row) ? 12 : 1))}</strong>
             <span className={styles.original}>{floor.region.name} · {floor.row.currency} {amount(Number(floor.row.amount))}</span>

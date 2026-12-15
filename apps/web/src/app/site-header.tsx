@@ -2,7 +2,8 @@
 
 import Link, { useLinkStatus } from "next/link";
 import { API_SECTIONS_ENABLED, SPONSORS_ENABLED } from "@/lib/site-features";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { BrandLockup, SITE_NAME } from "./site-brand";
 import { IntentPrefetchLink } from "./intent-prefetch-link";
@@ -157,6 +158,17 @@ export function SiteHeader({ active = "home" }: { active?: HeaderSection }) {
   const moreId = `${baseId}-more`;
   const drawerId = `${baseId}-drawer`;
   const [accountName, setAccountName] = useState<string | null | undefined>(undefined);
+  const router = useRouter();
+  // Below 1360px the navigation sits in a closed menu, and a link that never enters the viewport
+  // never prefetches. Ask for the official price page from here instead, a moment after the page
+  // settles, so the click opens it without the loading skeleton on a phone as well. A visitor who
+  // asked their browser to save data keeps the on-demand behaviour.
+  useEffect(() => {
+    if (active === "official") return;
+    if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    const timer = setTimeout(() => router.prefetch("/official-prices", { kind: PrefetchKind.FULL }), 1_200);
+    return () => clearTimeout(timer);
+  }, [active, router]);
   const loginHref = accountName !== null ? "/account" : `/login?next=${encodeURIComponent(pathname || "/")}`;
   useEffect(() => {
     let controller: AbortController | undefined;
@@ -269,13 +281,15 @@ export function SiteHeader({ active = "home" }: { active?: HeaderSection }) {
     writeStorage(THEME_KEY, next ? "dark" : "light");
   }
 
-  // The two heavy database pages prefetch only once a visitor shows intent. The rest keep the default,
+  // /channels reads the database, so it prefetches only once a visitor shows intent. The official
+  // price page renders from an in-process snapshot, so fetching all of it ahead of the click is
+  // cheap, and opening it then never waits on the loading skeleton. The rest keep the default,
   // which for a dynamic route stops at its loading.tsx.
   function navAnchor(link: NavLink, children: ReactNode, onClick?: () => void) {
     const props = { href: link.href, "aria-current": isActive(active, link.key) ? "page" as const : undefined, ...(onClick ? { onClick } : {}) };
-    return link.key === "official" || link.key === "channels"
+    return link.key === "channels"
       ? <IntentPrefetchLink {...props} key={link.key}>{children}</IntentPrefetchLink>
-      : <Link {...props} prefetch="auto" key={link.key}>{children}</Link>;
+      : <Link {...props} prefetch={link.key === "official" ? true : "auto"} key={link.key}>{children}</Link>;
   }
 
   function renderNavLink(link: NavLink) {
