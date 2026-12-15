@@ -5,7 +5,7 @@ import type {
   RawOfferInput,
 } from "@price-radar/schema";
 
-const VERSION = "rules-2026-12-15.1";
+const VERSION = "rules-2026-12-15.2";
 
 interface ProductRule {
   slug: string;
@@ -132,6 +132,8 @@ function accountNotCodeService(text: string): boolean {
 
 // "附赠 SuperGrok" in a ChatGPT listing gives Grok away; it does not sell it.
 const GROK_BUNDLED = /(?:包含|含|附赠|赠送|送)[^。]{0,10}(?:super)?grok/i;
+
+const NOT_CHATGPT_TIER = /(?<![a-z])ultra(?![a-z])/i;
 
 const productRules: ProductRule[] = [
   // xAI renamed its tiers on 2026-10-12: Plus $8 (was SuperGrok Lite), Premium $30 (was
@@ -279,6 +281,20 @@ const productRules: ProductRule[] = [
     slug: "claude-max-5x",
     include: [/\bclaude\b.*(?:\bmax\s*|\b)5\s*x\b/i],
   },
+  // Anthropic renamed Max 20x to Ultra in October 2026, and shops followed: "Claude Ultra
+  // 成品号", "ClaudeUltra成品号" (no boundary after the name), "Ultra 20X成品号" on a Claude
+  // shelf. A listing that also names 5x sells Max 5x ("Max 5x 成品｜max ultra 都有"), and
+  // "（普,Pro,Max,ultra)" lists every tier rather than selling this one.
+  {
+    slug: "claude-max-20x",
+    include: [/(?<![a-z])claude(?:\s*|(?![a-z])[\s\S]*(?<![a-z]))ultra(?![a-z])|(?<![a-z])ultra(?![a-z])[\s\S]*(?<![a-z])claude/i],
+    exclude: [
+      /(?<![0-9])5\s*x(?![a-z0-9])/i,
+      /(?:pro|max|普)\s*[,，、/]\s*ultra|ultra\s*[,，、/]\s*(?:pro|max)/i,
+      /(?:gemini|google\s*ai|grok|cursor)[\s\S]{0,8}ultra/i,
+      /(?<![a-z])vps(?![a-z])|服务器/i,
+    ],
+  },
   {
     slug: "claude-pro",
     include: [/\bclaude\b.*\bpro\b/i],
@@ -295,11 +311,18 @@ const productRules: ProductRule[] = [
   // one product would price the smaller under the larger's name.
   {
     slug: "google-ai-ultra-5x",
-    include: [/\b(?:google\s*ai|gemini)\b.*\bultra\b[\s\S]{0,6}(?<![0-9])5\s*x/i],
+    // Shops also write the multiple first ("反重力5x Ultra") and leave the brand to the
+    // shelf ("一年 ultra 5x" under "Gemini Ultra成品").
+    include: [
+      /\b(?:google\s*ai|gemini)\b.*\bultra\b[\s\S]{0,6}(?<![0-9])5\s*x/i,
+      /^(?=[\s\S]*(?:\b(?:google\s*ai|gemini)\b|google\s*ultra))[\s\S]*(?:(?<![a-z])ultra[\s\S]{0,6}(?<![0-9])5\s*x(?![a-z0-9])|(?<![0-9])5\s*x[\s\S]{0,6}ultra(?![a-z]))/i,
+    ],
   },
   {
     slug: "google-ai-ultra",
-    include: [/\b(?:google\s*ai|gemini)\b.*\bultra\b/i],
+    // "Ultra 20X正规官方充值" leaves the brand to the shelf ("谷歌Gemini"); "Google Ultra 20x" drops "AI".
+    // A loose match must not also name 5x: "Google Ultra 独享反重力100刀月会员 5X" is the smaller tier.
+    include: [/\b(?:google\s*ai|gemini)\b.*\bultra\b/i, /^(?![\s\S]*(?<![0-9])5\s*x(?![a-z0-9]))(?=[\s\S]*(?:\b(?:google\s*ai|gemini)\b|google\s*ultra))[\s\S]*(?<![a-z])ultra(?![a-z])/i],
   },
   {
     slug: "gemini-pro",
@@ -385,43 +408,45 @@ const productRules: ProductRule[] = [
     // "【头车】10Xteam … 开踢" runs the multiple into the word and speaks of the car, not the seat.
     include: [/(?:^|[^a-z])team(?:[^a-z]|$)/i, /(?<![a-z0-9])\d+\s*x\s*team(?:[^a-z]|$)[\s\S]*(?:头车|发车|开踢|口水车|长效车)|(?:头车|发车|开踢|口水车|长效车)[\s\S]*(?<![a-z0-9])\d+\s*x\s*team(?:[^a-z]|$)/i],
     require: [/充值|代充|直充|成品|普号|空号|账号|月卡|年卡|季卡|周卡|质保|订阅|卡密|兑换|cdk|秒发|自动发货|车位|席位|拼车|轮转|开票|发票|反代|会员|限制|头车|发车|开踢|口水车|长效车/i],
-    exclude: [VENDOR_OTHER, NON_AI_BRANDS, /microsoft|teams(?:[^a-z]|$)/i],
+    exclude: [VENDOR_OTHER, NON_AI_BRANDS, /microsoft|teams(?:[^a-z]|$)/i, NOT_CHATGPT_TIER],
   },
   // A bare multiple still names its tier ("20X 月卡"); a bare price needs the word Pro.
+  // ChatGPT sells no Ultra: a brandless "Ultra 20X成品号" is Claude's or Gemini's, and the
+  // shelf it sits on says which. Until 2026-12 about 40 Gemini Ultra listings sat here.
   {
     slug: "chatgpt-pro-500",
     include: [PRO_WORD, multiple("25|50", true)],
     require: [PURCHASE_CONTEXT],
     test: sellsProTier(500),
-    exclude: [VENDOR_OTHER, NON_AI_BRANDS, /(?:^|[^a-z])team(?:[^a-z]|$)|教程|免费|free/i],
+    exclude: [VENDOR_OTHER, NON_AI_BRANDS, /(?:^|[^a-z])team(?:[^a-z]|$)|教程|免费|free/i, NOT_CHATGPT_TIER],
   },
   {
     slug: "chatgpt-pro-20x",
     include: [PRO_WORD, multiple("20", true)],
     require: [PURCHASE_CONTEXT],
     test: sellsProTier(200),
-    exclude: [VENDOR_OTHER, NON_AI_BRANDS, /(?:^|[^a-z])team(?:[^a-z]|$)|教程|免费|free/i],
+    exclude: [VENDOR_OTHER, NON_AI_BRANDS, /(?:^|[^a-z])team(?:[^a-z]|$)|教程|免费|free/i, NOT_CHATGPT_TIER],
   },
   {
     slug: "chatgpt-pro-5x",
     include: [PRO_WORD, multiple("5", true)],
     require: [PURCHASE_CONTEXT],
     test: sellsProTier(100),
-    exclude: [VENDOR_OTHER, NON_AI_BRANDS, /(?:^|[^a-z])team(?:[^a-z]|$)|教程|免费|free/i],
+    exclude: [VENDOR_OTHER, NON_AI_BRANDS, /(?:^|[^a-z])team(?:[^a-z]|$)|教程|免费|free/i, NOT_CHATGPT_TIER],
   },
   // "G GO 官充 月卡", "埃及 Go 1个月｜自己号直充": the Go plan with the brand dropped.
   {
     slug: "chatgpt-go",
     include: [/(?:^|[^a-z])go(?:[^a-z]|$)/i],
     require: [PURCHASE_CONTEXT],
-    exclude: [VENDOR_OTHER, NON_AI_BRANDS, /(?:^|[^a-z])(?:pro|plus|team|k12)(?:[^a-z]|$)|教程|免费|free/i, VERIFICATION_SERVICE],
+    exclude: [VENDOR_OTHER, NON_AI_BRANDS, /(?:^|[^a-z])(?:pro|plus|team|k12)(?:[^a-z]|$)|教程|免费|free/i, VERIFICATION_SERVICE, NOT_CHATGPT_TIER],
   },
   {
     slug: "chatgpt-plus",
     include: [/(?:^|[^a-z])plus(?:[^a-z]|$)/i],
     require: [PURCHASE_CONTEXT],
     // 接码/接马 priced as a service must not set a ChatGPT Plus minimum price.
-    exclude: [VENDOR_OTHER, NON_AI_BRANDS, /(?:^|[^a-z])(?:pro|go|team|k12)(?:[^a-z]|$)|额度/i, VERIFICATION_SERVICE, PLUS_NOT_SOLD],
+    exclude: [VENDOR_OTHER, NON_AI_BRANDS, /(?:^|[^a-z])(?:pro|go|team|k12)(?:[^a-z]|$)|额度/i, VERIFICATION_SERVICE, PLUS_NOT_SOLD, NOT_CHATGPT_TIER],
   },
 ];
 

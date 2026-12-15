@@ -607,3 +607,37 @@ test('phone verification is read however shops spell 接码', () => {
   assert.equal(classifyOffer({ ...base, rawTitle: 'Plus 独享成品号 质保30天', rawDescription: 'plus精品独享成品号 codex可使用 未接马' }).attributes.phoneBound, false);
   assert.equal(classifyOffer({ ...base, rawTitle: '可生图free家宽iCloud邮箱注册-账密2fa', rawDescription: '本链接是未接马，需要已接马见下面链接' }).attributes.phoneBound, undefined);
 });
+
+test('Claude Ultra is the plan that was Max 20x, and ChatGPT sells no Ultra', () => {
+  // Production titles and shelves, 2026-12-15. Anthropic renamed Max 20x to Ultra in October.
+  for (const [title, category, slug] of [
+    ['Claude Ultra 成品号（免K带IP稳定号）', 'Claude-Pro成品号', 'claude-max-20x'],
+    ['ClaudeUltra成品号 谷歌邮箱 免K送静态IP稳定号', 'Claude', 'claude-max-20x'],
+    ['Claude ultra 过K 成品号 质保订阅', 'Claude-Pro成品号', 'claude-max-20x'],
+    ['Ultra 20X成品号（已解决kyc）/(质保掉订阅)人工交付', 'Claude（克劳德）', 'claude-max-20x'],
+    // Naming 5x sells Max 5x; a list of every tier, and a server, sell neither.
+    ['Claude Max 5x 成品｜已过KYC max ultra 都有', 'Claude Max', 'claude-max-5x'],
+    ['Claude过k成品号（普,Pro,Max,ultra) / Claude过订阅KYC普号(Gmail)', 'Claude Code', 'claude-account'],
+    ['Claude max ultra VPS远程服务器+环境安装 纯净度高', 'C402242', 'resource-other'],
+    // Another vendor's Ultra on a shelf that also lists Claude stays with that vendor.
+    ['Gemini Ultra 20X 官方代充【IOS渠道自助充值】【质保一个月订阅】', '🦀Claude | Gemini 订阅', 'google-ai-ultra'],
+    ['Gemini Ultra 5X 官方代充【IOS渠道自助充值】【质保一个月订阅】', 'Claude / Gemini 订阅', 'google-ai-ultra-5x'],
+    // Brandless Ultra listings used to fill ChatGPT Pro; the shelf names the vendor.
+    ['Ultra 5X正规官方充值 支持续费 质保30天', '谷歌Gemini', 'google-ai-ultra-5x'],
+    ['Ultra 20X正规官方充值 支持续费 质保30天', '谷歌Gemini', 'google-ai-ultra'],
+    // Gemini Ultra written without a space, or with the multiple first.
+    ['Gemini ultra5x', 'Gemini Pro', 'google-ai-ultra-5x'],
+    ['反重力5x Ultra 独享成品 已过码 支持 5.5+4.0 带rt凭证｜到手即用 已过反重力验证', 'Gemini Ultra', 'google-ai-ultra-5x'],
+    ['Gemini Ultra20X|直充你的账号', 'Gemini Pro', 'google-ai-ultra'],
+    ['【质保订阅30天】Google Ultra 20x丨200刀档位｜30天 iOS正规官网代充丨Google Ultra 20X代充', 'C524689', 'google-ai-ultra'],
+  ] as const) {
+    assert.equal(classifyOffer({ ...base, rawTitle: title, rawCategory: category }).canonicalProductSlug, slug, title);
+  }
+  // A listing that names no vendor anywhere is left unfiled rather than called ChatGPT.
+  const unbranded = classifyOffer({ ...base, rawTitle: '【拼车】（月卡）Ultra 5X 家庭组席位邀请【限时特价】【自动邀请】', rawCategory: 'C164069' });
+  assert.ok(!unbranded.canonicalProductSlug?.startsWith('chatgpt'), String(unbranded.canonicalProductSlug));
+  // "Google Ultra … 100刀 … 5X" is the smaller tier, never the 20x plan.
+  assert.notEqual(classifyOffer({ ...base, rawTitle: 'Google Ultra 独享反重力100刀月会员 5X 【代充】', rawCategory: 'google' }).canonicalProductSlug, 'google-ai-ultra');
+  // The ChatGPT Pro tiers still read a brandless multiple.
+  assert.equal(classify('【美区IOS】Pro 20X 官方充值 质保30天订阅直充').canonicalProductSlug, 'chatgpt-pro-20x');
+});
