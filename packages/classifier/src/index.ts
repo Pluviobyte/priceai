@@ -5,7 +5,7 @@ import type {
   RawOfferInput,
 } from "@price-radar/schema";
 
-const VERSION = "rules-2026-12-01.3";
+const VERSION = "rules-2026-12-15.1";
 
 interface ProductRule {
   slug: string;
@@ -762,7 +762,29 @@ function extractDurationDays(text: string): number | undefined {
   return undefined;
 }
 
-function extractRiskFacts(text: string): string[] {
+// Shops almost never write 已接码: on 2026-12-15 six in-stock ChatGPT titles did, against
+// 1,266 "已接马", 104 "已接🐎" and 20 "已接馬". 未接 takes 马, 🐎, 玛, 吗 and 麻 as well.
+const CODE = "(?:码|碼|马|馬|玛|吗|麻|🐎)";
+const PHONE_UNVERIFIED = new RegExp(`(?:未|没)\\s*(?:接|绑)\\s*${CODE}|(?:未|没)\\s*(?:接|绑)[^,，。、|｜]{0,4}手机`, "i");
+const PHONE_VERIFIED = new RegExp(`已经?\\s*(?:接|绑)\\s*${CODE}|已经?\\s*(?:接|绑)[^,，。、|｜]{0,4}手机`, "i");
+
+// The title speaks for the listing. A description also carries shop-wide notices and refund
+// terms ("KYC 未通过、未绑定手机号、自行取消订阅…不予退款"), so it counts only when the title is
+// silent and the description says one thing. A recharge goes onto the buyer's own account, and
+// a redeem code's description is mostly those terms, so neither reads its description.
+function phoneVerification(title: string, text: string, mode: OfferMode): boolean | undefined {
+  if (mode === "recharge") return undefined;
+  const scopes = mode === "redeem_code" ? [title] : [title, text];
+  for (const scope of scopes) {
+    const unverified = PHONE_UNVERIFIED.test(scope);
+    const verified = PHONE_VERIFIED.test(scope);
+    if (unverified !== verified) return verified;
+    if (unverified) return undefined;
+  }
+  return undefined;
+}
+
+function extractRiskFacts(text: string, phoneBound: boolean | undefined): string[] {
   const facts = new Set<string>();
 
   if (/无质保|不质保/i.test(text)) facts.add("无质保");
@@ -775,14 +797,15 @@ function extractRiskFacts(text: string): string[] {
   if (/封号.*不售后|封禁.*不质保/i.test(text)) facts.add("封禁不质保");
   if (/自动重置|定期重置/i.test(text)) facts.add("权益可能重置");
   if (/日抛|小时号/i.test(text)) facts.add("短期商品");
-  if (/未接码|未绑.*手机/i.test(text)) facts.add("未完成手机号验证");
+  if (phoneBound === false) facts.add("未完成手机号验证");
 
   return [...facts];
 }
 
-function extractAttributes(text: string, mode: OfferMode): OfferAttributes {
+function extractAttributes(text: string, mode: OfferMode, title: string): OfferAttributes {
   const durationDays = extractDurationDays(text);
-  const riskFacts = extractRiskFacts(text);
+  const phoneBound = phoneVerification(title, text, mode);
+  const riskFacts = extractRiskFacts(text, phoneBound);
   const noWarranty = /无质保|不质保/i.test(text);
   const firstLoginWarranty = /质保首登|只保首登|保首次登录/i.test(text);
   const fixedWarranty = text.match(/质保\s*(\d{1,3})\s*(小时|天)/i);
@@ -819,8 +842,7 @@ function extractAttributes(text: string, mode: OfferMode): OfferAttributes {
   if (regions.length === 1 && regions[0]) attributes.region = regions[0];
   if (durationDays !== undefined) attributes.durationDays = durationDays;
   if (warrantyHours !== undefined) attributes.warrantyHours = warrantyHours;
-  if (/未接码|未绑.*手机/i.test(text)) attributes.phoneBound = false;
-  if (/已接码|已绑.*手机/i.test(text)) attributes.phoneBound = true;
+  if (phoneBound !== undefined) attributes.phoneBound = phoneBound;
   if (/自动发货|秒发|秒冲/i.test(text)) attributes.autoDelivery = true;
   if (/不可网页|仅反代/i.test(text)) attributes.webAvailable = false;
   if (/网页可用|网页登录|网页直接登/i.test(text)) attributes.webAvailable = true;
@@ -911,7 +933,7 @@ export function classifyOffer(offer: RawOfferInput): ClassificationResult {
   const mode = matchOfferMode(deliveryText(offer, text));
   const conflictingSignals = [...product.conflicts, ...mode.conflicts];
   const matchedRules = [...product.matchedRules, ...mode.matchedRules];
-  const attributes = extractAttributes(text, mode.mode);
+  const attributes = extractAttributes(text, mode.mode, titleText);
   if (product.slug && NO_TERM_SLUGS.has(product.slug)) {
     // Mailbox registration age and download-link validity are not subscription periods.
     delete attributes.durationDays;

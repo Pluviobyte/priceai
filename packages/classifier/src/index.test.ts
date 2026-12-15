@@ -587,3 +587,23 @@ test('credit drawn from a Pro account and an account rented by the hour are not 
   // A stated delivery still outranks how long the account lasts.
   assert.equal(classify('【官方代充】G Pro 200刀 20x 1-5分钟到账').attributes.offerMode, 'recharge');
 });
+test('phone verification is read however shops spell 接码', () => {
+  // Real in-stock titles from 2026-12-15; shops write 码 as 马, 馬, 🐎, 玛 or 吗.
+  for (const title of ['谷歌成品Plus（质保首登）- UPI（已接马）', '【质保1h已接马】 plus会员iCloud邮箱新开的各种渠道', 'PLUS成品号 已接🐎 质保1天', 'plus 已接馬 成品', 'Plus成品号 已接手机', '谷歌邮箱 老号 已接码 2FA', 'G Free号（提供邮箱接马 已经接马）']) {
+    assert.equal(classify(title).attributes.phoneBound, true, title);
+    assert.ok(!classify(title).attributes.riskFacts.includes('未完成手机号验证'), title);
+  }
+  for (const title of ['iCloud邮箱Plus独享成品号|未接马|质保1小时内首登', '精品手搓plus独享成品号-未接🐎-ic邮箱账密2FA', 'Plus成品号 未接玛 质保首登', 'Plus 成品号 未接吗', 'GPT Plus 成品号 【未接码】', 'Plus成品号 没接手机']) {
+    assert.equal(classify(title).attributes.phoneBound, false, title);
+    assert.ok(classify(title).attributes.riskFacts.includes('未完成手机号验证'), title);
+  }
+  assert.equal(classify('ChatGPT Plus 成品号 质保30天').attributes.phoneBound, undefined);
+  // Refund terms that list 未绑定手机号 say nothing about the listing.
+  const terms = '因账号封禁、KYC 未通过、没绑手机号、自行取消订阅等个人原因导致的问题，不予退款';
+  assert.equal(classifyOffer({ ...base, rawTitle: '【正规代充】 卡充Codex Pro 500 CDK 菲区', rawDescription: terms }).attributes.phoneBound, undefined);
+  assert.equal(classifyOffer({ ...base, rawTitle: '【官方充值】Codex Pro 200刀（20x） [菲区] 24h自动充值', rawDescription: terms }).attributes.phoneBound, undefined);
+  // The title outranks the description, and a description that says both says nothing.
+  assert.equal(classifyOffer({ ...base, rawTitle: '越南实卡plus|已接吗|质保3天', rawDescription: '未接吗，有需要直接售后 我帮你接' }).attributes.phoneBound, true);
+  assert.equal(classifyOffer({ ...base, rawTitle: 'Plus 独享成品号 质保30天', rawDescription: 'plus精品独享成品号 codex可使用 未接马' }).attributes.phoneBound, false);
+  assert.equal(classifyOffer({ ...base, rawTitle: '可生图free家宽iCloud邮箱注册-账密2fa', rawDescription: '本链接是未接马，需要已接马见下面链接' }).attributes.phoneBound, undefined);
+});
