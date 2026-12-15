@@ -35,10 +35,10 @@ export const PLAN_QUOTA_PROVIDERS: readonly PlanQuotaProvider[] = [
     sourceUrl: "https://claude.com/pricing",
     plans: [
       { plan: "Pro", price: "$20/月", quota: "含 Claude Code，5 小时滚动窗口限额" },
-      { plan: "Max 5x", price: "$100/月", quota: "Pro 用量的 5 倍" },
-      { plan: "Max 20x", price: "$200/月", quota: "Pro 用量的 20 倍" },
+      { plan: "Max", price: "$100/月", quota: "Pro 用量的 5 倍（原 Max 5x）" },
+      { plan: "Ultra", price: "$200/月", quota: "每周用量是 Pro 的 10 倍，没有 5 小时限额（取代原 Max 20x）" },
     ],
-    notes: "所有套餐按 5 小时滚动窗口计量，付费套餐另有每周上限。价格不含税。",
+    notes: "Pro 和 Max 按 5 小时滚动窗口计量，Ultra 没有 5 小时限额；付费套餐都有每周上限。价格不含税。",
   },
   {
     provider: "Google AI",

@@ -169,6 +169,11 @@ export function extractChatGptGoWebPrice(html: string): number | null {
   return Number.isFinite(amount) && amount > 0 ? amount : null;
 }
 
+const CLAUDE_PRICING_CARDS: Readonly<Record<string, { dataPlan: string; headings: readonly string[] }>> = {
+  "claude-max-5x-monthly": { dataPlan: "max_5x_monthly", headings: ["Max", "Max 5x"] },
+  "claude-max-20x-monthly": { dataPlan: "max_20x_monthly", headings: ["Ultra", "Max 20x"] },
+};
+
 /** Keep Pro monthly/annual and Max tiers in their own table cells. */
 export function extractClaudePlanPrice(html: string, planCode: string): number | null {
   const names: Record<string, string> = { "claude-pro-monthly": "Pro", "claude-pro-annual": "Pro", "claude-max-5x-monthly": "Max 5x", "claude-max-20x-monthly": "Max 20x" };
@@ -185,6 +190,21 @@ export function extractClaudePlanPrice(html: string, planCode: string): number |
     const tier = planCode === "claude-max-5x-monthly" ? "5" : "20";
     const pattern = new RegExp(`Max ${tier}x\\s*:\\s*\\$([0-9]+(?:\\.[0-9]{1,2})?) per month`, "g");
     for (const match of visible.matchAll(pattern)) amounts.add(Number(match[1]));
+  }
+  // claude.com/pricing cards, 2026-12: "Max" carries data-plan="max_5x_monthly" and "Ultra",
+  // the 10x-weekly plan that replaced Max 20x at the same $200, still carries max_20x_monthly.
+  // The card's own heading and "Per month" note must agree with the attribute.
+  const card = CLAUDE_PRICING_CARDS[planCode];
+  if (card) {
+    const markup = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+    const pattern = new RegExp(`<([a-z][a-z0-9]*)\\b(?=[^>]*\\bdata-plan=["']${card.dataPlan}["'])(?![^>]*\\bdata-plan-field=)[^>]*>([\\s\\S]*?)<\\/\\1>`, "gi");
+    for (const match of markup.matchAll(pattern)) {
+      const amount = visibleTextFromHtml(match[2]!).match(/^\$([0-9]+(?:\.[0-9]{1,2})?)$/);
+      const after = visibleTextFromHtml(markup.slice(match.index! + match[0].length, match.index! + match[0].length + 300));
+      const headings = [...markup.slice(Math.max(0, match.index! - 1_500), match.index!).matchAll(/<h[1-4]\b[^>]*>([\s\S]*?)<\/h[1-4]>/gi)];
+      const heading = headings.length ? visibleTextFromHtml(headings.at(-1)![1]!) : "";
+      if (amount && /^\s*per month\b/i.test(after) && card.headings.includes(heading)) amounts.add(Number(amount[1]));
+    }
   }
   if (planCode === "claude-pro-annual") {
     const markup = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");

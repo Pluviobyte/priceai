@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createAsyncCache, createStaleWhileRevalidate } from "./async-cache";
 import {buildHomeBaseline, readHomeSnapshot, type HomeOffer, type HomeSnapshot} from "./home-snapshot";
+import { getOfficialSubscriptionPriceStatus, selectOfficialSubscriptionReference } from "./public-pricing";
 
 const emptySnapshot = (): HomeSnapshot => ({ baseline: [], changes: [], coverage: {
  verifiedOfferCount:0,activeSourceCount:0,officialVendorCount:0,publishedAt:null,
@@ -51,6 +52,31 @@ test("official regular and floor use current, verified monthly prices with separ
  assert.equal(noUS.official,null);
  assert.equal(noUS.officialFloor?.cny,100);
  assert.equal(buildHomeBaseline([],[])[0]!.officialFloor,null);
+});
+
+test("a blocked official site keeps its dated list price as the reference, never as the floor", () => {
+ const day = 86_400_000, now = Date.now();
+ const grok: import("./public-pricing").OfficialSubscriptionPrice = {
+  id:"grok-us",vendor:"xai",planCode:"supergrok-monthly",planName:"Grok Premium",billingPeriod:"month",
+  channel:"web",countryCode:"US",currency:"USD",priceKind:"exact",amount:"30",lowerAmount:null,upperAmount:null,
+  cnyEstimate:"200",rawPlanName:"Premium",appId:null,evidenceUrl:"https://x.ai/pricing",verifiedAt:new Date(now-15*day),
+  exchangeRateDate:new Date(now).toISOString().slice(0,10),exchangeRateUrl:null,historyCount:1,collectionStatus:"fetch_failed",
+  evidence:{billingPeriod:"month",billingEvidenceUrl:"https://x.ai/pricing"},
+ };
+ const row = buildHomeBaseline([grok],[]).find(r=>r.slug==="supergrok")!;
+ assert.equal(row.official?.cny,200);
+ assert.match(row.official!.note,/美国 官网 USD 30\/月/);
+ assert.equal(row.officialFloor,null);
+ assert.equal(selectOfficialSubscriptionReference([grok])?.id,"grok-us");
+ assert.equal(getOfficialSubscriptionPriceStatus(grok),"历史标价 · 待更新");
+ const tooOld = {...grok,verifiedAt:new Date(now-46*day)};
+ assert.equal(buildHomeBaseline([tooOld],[]).find(r=>r.slug==="supergrok")!.official,null);
+ assert.equal(selectOfficialSubscriptionReference([tooOld]),null);
+ // Only the US official site stands in; an old app-store reading does not.
+ assert.equal(buildHomeBaseline([{...grok,channel:"app_store"}],[]).find(r=>r.slug==="supergrok")!.official,null);
+ // A current reading still wins over the older one.
+ const fresh = {...grok,id:"grok-fresh",amount:"35",cnyEstimate:"233",verifiedAt:new Date(now-day),collectionStatus:null};
+ assert.equal(buildHomeBaseline([grok,fresh],[]).find(r=>r.slug==="supergrok")!.official?.cny,233);
 });
 
 test("homepage returns an uncached degraded snapshot when pointer verification fails", async () => {

@@ -13,6 +13,19 @@ test('Claude help prices require explicit plan, USD and period', () => {
   assert.equal(extractClaudePlanPrice(max.replaceAll('per month', 'per year'), 'claude-max-20x-monthly'), null);
   assert.equal(extractClaudePlanPrice(max.replace('web subscriptions', 'mobile subscriptions'), 'claude-max-20x-monthly'), null);
 });
+test('Claude pricing cards: Max and Ultra by plan id, heading and monthly note', () => {
+  const card = (heading: string, plan: string, price: string, note = 'Per month') =>
+    `<div><h3 class="planName">${heading}</h3><p class="planSubtitle">For work</p></div><div><p class="price" data-plan="${plan}">${price}</p><p class="priceNote">${note}</p></div>`;
+  const page = card('Pro', 'pro_monthly', '$20') + card('Max', 'max_5x_monthly', '$100') + card('Ultra', 'max_20x_monthly', '$200');
+  assert.equal(extractClaudePlanPrice(page, 'claude-max-5x-monthly'), 100);
+  assert.equal(extractClaudePlanPrice(page, 'claude-max-20x-monthly'), 200);
+  // The plan id alone is not enough: the card must still be headed Max / Ultra and billed per month.
+  assert.equal(extractClaudePlanPrice(page.replace('>Ultra<', '>Team<'), 'claude-max-20x-monthly'), null);
+  assert.equal(extractClaudePlanPrice(card('Ultra', 'max_20x_monthly', '$2,000', 'Per year'), 'claude-max-20x-monthly'), null);
+  assert.equal(extractClaudePlanPrice(card('Ultra', 'max_20x_monthly', 'From $200'), 'claude-max-20x-monthly'), null);
+  // Two different amounts for one plan is no price.
+  assert.equal(extractClaudePlanPrice(page + card('Max', 'max_5x_monthly', '$90'), 'claude-max-5x-monthly'), null);
+});
 test('legacy tables reject starting prices too', () => {
   assert.equal(extractClaudePlanPrice('<table><tr><td>Max 5x</td><td>From $100 per month</td></tr></table>', 'claude-max-5x-monthly'), null);
 });

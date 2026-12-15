@@ -5,7 +5,7 @@ import { createAsyncCache, createStaleWhileRevalidate, type AsyncCache, type Sta
 import { query } from "./database";
 import { getPublicMarketChanges } from "./public-catalog";
 import { getPublicationPointer, publicationCacheKey } from "./publication-state";
-import { compareCollectedSubscriptionPrices, getCachedOfficialSubscriptionPrices, isFreshOfficialSubscriptionPrice, hasCurrentCnyEstimate, type OfficialSubscriptionPrice } from "./public-pricing";
+import { compareCollectedSubscriptionPrices, getCachedOfficialSubscriptionPrices, isFreshOfficialSubscriptionPrice, hasCurrentCnyEstimate, selectRecentOfficialSiteReference, type OfficialSubscriptionPrice } from "./public-pricing";
 
 /** 把 10 种 offerMode 归成 4 类“账号最后归谁”，这是首页解释差价用的口径。 */
 export type DeliveryFamily = "official" | "own-account" | "handed-over" | "usage-only";
@@ -95,7 +95,7 @@ const PLACEHOLDER: HomeSnapshot = {
     { slug: "chatgpt-pro-20x", name: "ChatGPT Pro 20x", brand: "OpenAI", icon: "openai", spec: "1 个月", official: null, lowest: null, band: null, offerCount: 0, inStockMerchantCount: 0, verifiedAt: null },
     { slug: "claude-pro", name: "Claude Pro", brand: "Anthropic", icon: "claude", spec: "1 个月", official: null, lowest: null, band: null, offerCount: 0, inStockMerchantCount: 0, verifiedAt: null },
     { slug: "claude-max-5x", name: "Claude Max 5x", brand: "Anthropic", icon: "claude", spec: "1 个月", official: null, lowest: null, band: null, offerCount: 0, inStockMerchantCount: 0, verifiedAt: null },
-    { slug: "claude-max-20x", name: "Claude Max 20x", brand: "Anthropic", icon: "claude", spec: "1 个月", official: null, lowest: null, band: null, offerCount: 0, inStockMerchantCount: 0, verifiedAt: null },
+    { slug: "claude-max-20x", name: "Claude Ultra", brand: "Anthropic", icon: "claude", spec: "1 个月", official: null, lowest: null, band: null, offerCount: 0, inStockMerchantCount: 0, verifiedAt: null },
     { slug: "gemini-pro", name: "Google AI Pro", brand: "Google", icon: "gemini", spec: "1 个月", official: null, lowest: null, band: null, offerCount: 0, inStockMerchantCount: 0, verifiedAt: null },
     { slug: "supergrok", name: "Grok Premium", brand: "xAI", icon: "grok", spec: "1 个月", official: null, lowest: null, band: null, offerCount: 0, inStockMerchantCount: 0, verifiedAt: null },
     { slug: "resource-gmail", name: "Gmail", brand: "Google", icon: "gmail", spec: "邮箱账号", kind: "resource", official: null, lowest: null, band: null, offerCount: 0, inStockMerchantCount: 0, verifiedAt: null },
@@ -130,7 +130,10 @@ export function buildHomeBaseline(prices: OfficialSubscriptionPrice[], offers: H
       && p.amount !== null && Number.isFinite(Number(p.amount)) && Number(p.amount) > 0
       && isFreshOfficialSubscriptionPrice(p) && hasCurrentCnyEstimate(p));
     const reference = officialPrices.filter(p => p.channel === "web" && p.countryCode === "US")
-      .sort((a,b) => b.verifiedAt.getTime() - a.verifiedAt.getTime())[0];
+      .sort((a,b) => b.verifiedAt.getTime() - a.verifiedAt.getTime())[0]
+      // A blocked source (x.ai) keeps its last reading here, dated; the floor stays current-only.
+      ?? selectRecentOfficialSiteReference(prices.filter(p => p.planCode === PLAN_CODES[base.slug] && p.billingPeriod === "month"
+        && Number(p.amount) > 0 && hasCurrentCnyEstimate(p))) ?? undefined;
     // At one currency and amount the official site outranks an app store, whichever was swept last.
     const floor = [...officialPrices].sort((a,b) => compareCollectedSubscriptionPrices(a,b)
       || b.verifiedAt.getTime() - a.verifiedAt.getTime() || a.id.localeCompare(b.id))[0];

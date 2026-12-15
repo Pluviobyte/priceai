@@ -61,7 +61,7 @@ export const LANDING_PRODUCTS: Readonly<Record<string, LandingProduct>> = {
   "chatgpt-pro-500": { official: { vendor: "openai", planCode: "chatgpt-pro-500-monthly" } },
   "claude-pro": { official: { vendor: "anthropic", planCode: "claude-pro-monthly" } },
   "claude-max-5x": { official: { vendor: "anthropic", planCode: "claude-max-5x-monthly" } },
-  "claude-max-20x": { official: { vendor: "anthropic", planCode: "claude-max-20x-monthly" } },
+  "claude-max-20x": { alias: "Claude Max 20x", official: { vendor: "anthropic", planCode: "claude-max-20x-monthly" } },
   "gemini-pro": { alias: "Gemini Pro", official: { vendor: "google", planCode: "google-ai-pro-monthly" } },
   "google-ai-ultra": { alias: "Gemini Ultra 20x", official: { vendor: "google", planCode: "google-ai-ultra-monthly" } },
   "google-ai-ultra-5x": { alias: "Gemini Ultra 5x", official: { vendor: "google", planCode: "google-ai-ultra-5x-monthly" } },

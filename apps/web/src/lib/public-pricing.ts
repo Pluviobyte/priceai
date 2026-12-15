@@ -55,6 +55,12 @@ interface SubscriptionRow {
 
 // Sources are swept once a day; allow one missed sweep before a quote counts as historical.
 const OFFICIAL_SUBSCRIPTION_FRESHNESS_MS = 48 * 60 * 60 * 1_000;
+/**
+ * x.ai has answered the collector with a bot challenge since 2026-12, so the Grok list prices stop
+ * being re-read although the page still shows them. As a plan's US reference only, never in a
+ * cheapest-region comparison, the last official-site reading stands this long, shown with its date.
+ */
+export const OFFICIAL_REFERENCE_FALLBACK_MS = 45 * 86_400_000;
 
 type SubscriptionEvidence = Pick<OfficialSubscriptionPrice, "verifiedAt"> & Partial<Pick<OfficialSubscriptionPrice, "priceKind" | "evidenceUrl" | "collectionStatus" | "billingPeriod" | "rawPlanName" | "channel" | "evidence">>;
 
@@ -74,12 +80,20 @@ export function hasVerifiedSubscriptionBilling(row: SubscriptionEvidence): boole
 export function isFreshOfficialSubscriptionPrice(
   row: SubscriptionEvidence,
   now = Date.now(),
+  maxAgeMs = OFFICIAL_SUBSCRIPTION_FRESHNESS_MS,
 ): boolean {
   if (["price_anomaly", "ambiguous_sku", "sku_not_listed", "billing_unverified", "not_available", "storefront_redirected", "country_fallback", "currency_mismatch", "currency_unknown"].includes(row.collectionStatus ?? "")) return false;
   if (row.evidenceUrl?.includes("/introducing-chatgpt-go/")) return false;
   if (!hasVerifiedSubscriptionBilling(row)) return false;
   const verifiedAt = new Date(row.verifiedAt).getTime();
-  return Number.isFinite(verifiedAt) && verifiedAt <= now + 5 * 60_000 && now - verifiedAt <= OFFICIAL_SUBSCRIPTION_FRESHNESS_MS;
+  return Number.isFinite(verifiedAt) && verifiedAt <= now + 5 * 60_000 && now - verifiedAt <= maxAgeMs;
+}
+
+/** The newest US official-site list price read within the fallback window, for a reference column only. */
+export function selectRecentOfficialSiteReference<T extends SubscriptionEvidence & Pick<OfficialSubscriptionPrice, "countryCode" | "amount">>(rows: readonly T[], now = Date.now()): T | null {
+  return rows.filter(row => row.channel === "web" && row.countryCode === "US" && row.priceKind === "exact" && row.amount !== null
+    && isFreshOfficialSubscriptionPrice(row, now, OFFICIAL_REFERENCE_FALLBACK_MS))
+    .sort((a, b) => new Date(b.verifiedAt).getTime() - new Date(a.verifiedAt).getTime())[0] ?? null;
 }
 
 export function getOfficialSubscriptionPriceStatus(row: SubscriptionEvidence, now = Date.now()): string {
@@ -110,7 +124,7 @@ export function selectOfficialSubscriptionReference(rows: OfficialSubscriptionPr
     .sort((a, b) => Number(b.countryCode === "US") - Number(a.countryCode === "US")
       || Number(b.channel === "web") - Number(a.channel === "web")
       || b.verifiedAt.getTime() - a.verifiedAt.getTime()
-      || a.countryCode.localeCompare(b.countryCode))[0] ?? null;
+      || a.countryCode.localeCompare(b.countryCode))[0] ?? selectRecentOfficialSiteReference(rows, now);
 }
 
 const CHANNEL_PRIORITY: Record<string, number> = { web: 0, app_store: 1, google_play: 2 };

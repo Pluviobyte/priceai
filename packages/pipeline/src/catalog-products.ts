@@ -13,7 +13,8 @@ const PRODUCTS = [
   ["OpenAI", "codex-credits", "Codex Credits", "Codex Credits", "chatgpt", "api"],
   ["Anthropic", "claude-pro", "Claude Pro", "Claude Pro", "claude", "subscription"],
   ["Anthropic", "claude-max-5x", "Claude Max 5x", "Claude Max", "claude", "subscription"],
-  ["Anthropic", "claude-max-20x", "Claude Max 20x", "Claude Max", "claude", "subscription"],
+  // Anthropic sells the $200 tier as "Ultra" since 2026-10; shops list it as both. The slug keeps its history.
+  ["Anthropic", "claude-max-20x", "Claude Ultra", "Claude Max", "claude", "subscription"],
   ["Google", "gemini-pro", "Google AI Pro", "Google AI Pro", "gemini", "subscription"],
   ["Google", "google-ai-ultra", "Google AI Ultra", "Google AI Ultra", "gemini", "subscription"],
   ["Google", "google-ai-ultra-5x", "Google AI Ultra 5x", "Google AI Ultra", "gemini", "subscription"],

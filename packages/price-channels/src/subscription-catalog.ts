@@ -29,7 +29,7 @@ export const OFFICIAL_SUBSCRIPTION_PLAN_CATALOG: readonly OfficialSubscriptionPl
   { vendor: "anthropic", planCode: "claude-pro-monthly", displayName: "Claude Pro", billingPeriod: "month", officialUrl: "https://support.claude.com/en/articles/11049762-choosing-a-claude-ai-plan" },
   { vendor: "anthropic", planCode: "claude-pro-annual", displayName: "Claude Pro Annual", billingPeriod: "year", officialUrl: "https://support.claude.com/en/articles/11049762-choosing-a-claude-ai-plan" },
   { vendor: "anthropic", planCode: "claude-max-5x-monthly", displayName: "Claude Max 5x", billingPeriod: "month", officialUrl: "https://support.claude.com/en/articles/11049762-choosing-a-claude-ai-plan" },
-  { vendor: "anthropic", planCode: "claude-max-20x-monthly", displayName: "Claude Max 20x", billingPeriod: "month", officialUrl: "https://support.claude.com/en/articles/11049762-choosing-a-claude-ai-plan" },
+  { vendor: "anthropic", planCode: "claude-max-20x-monthly", displayName: "Claude Ultra（原 Max 20x）", billingPeriod: "month", officialUrl: "https://support.claude.com/en/articles/11049762-choosing-a-claude-ai-plan" },
   { vendor: "google", planCode: "google-ai-plus-monthly", displayName: "Google AI Plus (400 GB)", billingPeriod: "month", officialUrl: "https://gemini.google/subscriptions/" },
   { vendor: "google", planCode: "google-ai-pro-monthly", displayName: "Google AI Pro (5 TB)", billingPeriod: "month", officialUrl: "https://gemini.google/subscriptions/" },
   { vendor: "google", planCode: "google-ai-ultra-5x-monthly", displayName: "Google AI Ultra 5x (20 TB)", billingPeriod: "month", officialUrl: "https://gemini.google/subscriptions/" },
