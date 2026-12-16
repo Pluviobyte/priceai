@@ -22,7 +22,7 @@ export const OFFICIAL_PATHS: ReadonlySet<string> = new Set(["/official-prices", 
  * Change the date when you change the page.
  */
 export const PAGE_UPDATED: Readonly<Record<string, string>> = {
-  "/calculator": "2026-12-04",
+  "/calculator": "2026-12-16",
   "/official-api": "2026-11-30",
   "/api-transit/detector": "2026-11-30",
   "/methodology": "2026-11-30",

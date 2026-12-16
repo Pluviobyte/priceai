@@ -83,7 +83,7 @@ export function SubscriptionCalculator({ vendors, usdCny }: { vendors: Calculato
           <div><dt>缓存输入 {cachedTokens.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}M × ${model.cachedInput}</dt><dd>{dollars(cachedTokens * model.cachedInput)}</dd></div>
           <div><dt>输出 {usage.outputMillions.toLocaleString("zh-CN", { maximumFractionDigits: 2 })}M × ${model.output}</dt><dd>{dollars(usage.outputMillions * model.output)}</dd></div>
         </dl>
-        <small>{model.name} 标准档单价，美元 / 百万 token。{model.surcharge ? `${model.surcharge}，这里没有计入。` : ""}<a href={vendor.sourceUrl} target="_blank" rel="noopener noreferrer nofollow">官方价格页　↗</a></small>
+        <small>{model.name} 标准档单价，美元 / 百万 token。{model.availability ? `${model.availability}。` : ""}{model.surcharge ? `${model.surcharge}，这里没有计入。` : ""}<a href={vendor.sourceUrl} target="_blank" rel="noopener noreferrer nofollow">官方价格页　↗</a></small>
       </section>
     </div>
 
