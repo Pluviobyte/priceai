@@ -11,9 +11,9 @@ const drop: PublicPriceDrop = {
   observedAt: new Date("2026-12-04T04:16:00Z"),
 };
 const official: OfficialPriceChange = {
-  id: "h-1", vendor: "google", planCode: "google-ai-plus-monthly", planName: "Google AI Plus", billingPeriod: "month",
+  id: "h-1", officialPriceId: "p-1", vendor: "google", planCode: "google-ai-plus-monthly", planName: "Google AI Plus", billingPeriod: "month",
   channel: "app_store", countryCode: "TR", currency: "TRY", previousAmount: 199.99, amount: 249.99,
-  change: 249.99 / 199.99 - 1, observedAt: new Date("2026-12-04T03:10:00Z"), previousObservedAt: null,
+  change: 249.99 / 199.99 - 1, observedAt: new Date("2026-12-04T03:10:00Z"), previousObservedAt: null, confirmed: true,
 };
 
 test("a price drop names the product, the step and the shop, and links to the product page", () => {
