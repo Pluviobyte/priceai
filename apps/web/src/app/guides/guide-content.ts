@@ -12,6 +12,8 @@ export type GuideSection = [id: string, title: string, paragraphs: string[], che
 
 export interface Guide {
   title: string;
+  /** The day the text last changed in substance (YYYY-MM-DD): the sitemap's lastmod and the page's dateModified. */
+  updatedAt: string;
   description: string;
   intro: string;
   sections: GuideSection[];
@@ -21,6 +23,7 @@ export interface Guide {
 export const guides: Record<string, Guide> = {
   "why-ai-subscription-prices-differ": {
     title: "AI 订阅价格为什么差很多",
+    updatedAt: "2026-10-26",
     description: "同一个 ChatGPT Plus，有人付 20 美元，有人只花十几元。拆开官网价、地区价、资格价、代充价和成品号价，看差价从哪里来。",
     intro: "同一个套餐名，在官网、应用商店和卡网上能差出好几倍。差价几乎从来不是“谁更良心”，而是你买到的东西本身就不一样：账号归谁、能用多久、出问题谁负责。",
     sections: [
@@ -49,6 +52,7 @@ export const guides: Record<string, Guide> = {
   },
   "ai-subscription-region-price-risks": {
     title: "官方地区价风险",
+    updatedAt: "2026-10-26",
     description: "低地区价看起来便宜，但账户地区、支付方式、税费、汇率和续费规则都会影响能不能买、最终付多少。",
     intro: "很多人看到某个国家的官方价只有美国的一半，就想直接去买。地区价是真实存在的官方价格，但它有使用前提，忽略这些前提往往会付款失败，或者付了钱之后出问题。",
     sections: [
@@ -73,6 +77,7 @@ export const guides: Record<string, Guide> = {
   },
   "how-to-subscribe-ai-officially": {
     title: "如何自己完成官方订阅",
+    updatedAt: "2026-10-26",
     description: "从官网、App Store、Google Play 三条官方路径，说明订阅前要准备什么、付款时看什么、出问题去哪里处理。",
     intro: "自己订阅官方套餐，账号和订单都在你手里，是最稳妥的方式。真正的门槛通常只有两个：一张能付款的卡，以及弄清楚该走哪条路径。",
     sections: [
@@ -98,6 +103,7 @@ export const guides: Record<string, Guide> = {
   },
   "apple-id-ai-subscription": {
     title: "Apple ID 订阅 AI",
+    updatedAt: "2026-10-26",
     description: "通过 App Store 订阅 ChatGPT、Claude、Gemini、Grok 时，Apple ID 地区、余额、税费、续费和退款分别怎么处理。",
     intro: "App Store 订阅的好处是付款方式多（银行卡、余额、礼品卡），坏处是价格按 Apple ID 地区走，退款也只能找 Apple。",
     sections: [
@@ -122,6 +128,7 @@ export const guides: Record<string, Guide> = {
   },
   "google-play-ai-subscription": {
     title: "Google Play 订阅 AI",
+    updatedAt: "2026-10-26",
     description: "Google Play 订阅 AI 时，账户地区、支付资料、续费与退款的处理方式。",
     intro: "Google Play 的价格由 Play 账户的国家或地区决定，付款资料和订阅都在 Google 账号里管理。",
     sections: [
@@ -143,6 +150,7 @@ export const guides: Record<string, Guide> = {
   },
   "visa-card-for-ai-subscription": {
     title: "订阅 AI 需要什么支付卡",
+    updatedAt: "2026-10-26",
     description: "卡面印着 Visa 或 Mastercard 不代表一定能订阅。说明付款失败的常见原因和付款前要确认的卡片能力。",
     intro: "订阅 AI 最常见的卡点不是钱不够，而是卡片不满足商户的要求。同样是 Visa，有的能付，有的总是被拒。",
     sections: [
@@ -165,6 +173,7 @@ export const guides: Record<string, Guide> = {
   },
   "ai-subscription-gift-card": {
     title: "AI 订阅礼品卡限制",
+    updatedAt: "2026-10-26",
     description: "App Store、Google Play 礼品卡和兑换码能不能用来订阅 AI，有哪些地区与用途限制。",
     intro: "礼品卡不是通用支付卡。它绑定发行地区和兑换账户，买错地区或面值，就可能完全用不上。",
     sections: [
@@ -186,6 +195,7 @@ export const guides: Record<string, Guide> = {
   },
   "are-ai-subscription-card-shops-reliable": {
     title: "卡网靠谱吗：先看懂商品标题、质保和售后再下单",
+    updatedAt: "2026-12-15",
     description: "卡网商品标题怎么看：直充、成品号、质保首登、质保订阅、封号不质保分别是什么意思，商家故意写错的词怎么认，下单前核对什么、出了问题怎么处理。",
     intro: "卡网（发卡平台上的店铺）里既有做了很久的老店，也有卖完就跑的新店。平台只提供发货系统，不替每家店的商品担保。判断一家店之前，先要看懂它到底在卖什么，答案大多就写在那一行标题里。",
     sections: [
@@ -251,6 +261,7 @@ export const guides: Record<string, Guide> = {
   },
   "chatgpt-subscription-options": {
     title: "ChatGPT 怎么买：代充、成品号、Team 车位和官方订阅的区别",
+    updatedAt: "2026-12-15",
     description: "ChatGPT 代充、成品号、卡密、Team 车位、半价资格号、拼车分别是什么，账号归谁、质保怎么看、要用 Codex 该选哪种。附真实商品标题拆解。",
     intro: "在卡网搜 ChatGPT，会看到这样的标题：「Team 5x 二车长效车｜不提不拉到空间炸｜质保空间爆炸两小时｜不保降智限流｜额度500-1000刀」。看不懂没关系，按顺序来：先选套餐，再选获取方式，最后才比价格。",
     sections: [
@@ -311,6 +322,7 @@ export const guides: Record<string, Guide> = {
   },
   "api-transit": {
     title: "API 中转站怎么比较",
+    updatedAt: "2026-10-26",
     description: "比较 API 中转站时，充值系数、模型倍率、稳定性、来源披露和模型真实性要一起看。",
     intro: "中转站把多家模型的 API 统一成一个接口和一个余额。便宜与否取决于两个倍率的乘积，能不能用取决于稳定性和模型是否真实。",
     sections: [
@@ -334,6 +346,7 @@ export const guides: Record<string, Guide> = {
   },
   "self-host-api-transit": {
     title: "怎么自己搭一个自用 API 中转站",
+    updatedAt: "2026-10-26",
     description: "自建 API 中转适合统一密钥、审计和故障切换。说明架构边界、安全要点和上线后的维护工作。",
     intro: "自建中转站并不能让官方 API 变便宜，它解决的是管理问题：多个项目共用一组密钥、统一记账、某个上游出问题时自动切换。",
     sections: [

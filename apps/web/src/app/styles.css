@@ -1575,6 +1575,7 @@ html[data-theme="dark"] .priceai-emotion-tag.purple { background: rgba(168, 85, 
 .priceai-doc-toc a:first-of-type { color: var(--doc-accent-strong); font-weight: 650; }
 .priceai-doc-toc a.nested { padding-left: 12px; }
 .priceai-doc-toc a:hover { color: var(--doc-accent-strong); transform: translateX(2px); }
+.priceai-doc-updated { margin-top: -6px !important; color: var(--doc-muted); font-size: 13px; }
 .priceai-doc-back { margin-top: 48px !important; padding-top: 20px; border-top: 1px solid var(--doc-line); }
 .priceai-doc-footer { width: min(1180px, calc(100% - 40px)); display: flex; justify-content: space-between; gap: 48px; margin: 0 auto; padding: 42px 0 54px; border-top: 1px solid var(--doc-line); }
 .priceai-doc-footer strong { display: flex; align-items: center; gap: 8px; font-size: 18px; }
