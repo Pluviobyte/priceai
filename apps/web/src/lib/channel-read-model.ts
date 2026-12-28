@@ -126,8 +126,11 @@ function isMerchantComparable(offer: CatalogOffer) {
 
 interface RankedOffer extends CatalogOffer { cmp_ok: number | null }
 
+// The median is worked out once per product and currency, not once per offer: sorting the
+// 13,000 ChatGPT Plus prices again for each of those 13,000 offers took the page's whole
+// thread for seconds at a time in December 2026, and every database reply waited behind it.
 function rankOffers(offers: CatalogOffer[]): RankedOffer[] {
-  const groups = new Map<string, { strict: number[]; alternate: number[] }>();
+  const groups = new Map<string, { strict: number[]; alternate: number[]; median?: number | null }>();
   for (const offer of offers) {
     const key = `${offer.product_slug}\0${offer.currency}`;
     const group = groups.get(key) ?? { strict: [], alternate: [] };
@@ -139,7 +142,8 @@ function rankOffers(offers: CatalogOffer[]): RankedOffer[] {
     const group = groups.get(`${offer.product_slug}\0${offer.currency}`)!;
     const strict = group.strict.length > 0, pick = strict ? (isComparable(offer) ? Number(offer.price) : null)
       : isTermed(offer) ? Number(offer.price) : null;
-    const marketMedian = median(strict ? group.strict : group.alternate);
+    if (group.median === undefined) group.median = median(strict ? group.strict : group.alternate);
+    const marketMedian = group.median;
     return { ...offer, cmp_ok: pick !== null && (marketMedian === null || offer.is_resource || pick > marketMedian * 0.1) ? pick : null };
   });
 }
@@ -208,8 +212,8 @@ function compareRows(a: ChannelRow,b: ChannelRow,filters:ChannelFilters,view:str
 }
 
 export function buildChannelCatalog(model: ChannelReadModel, filters: ChannelFilters): ChannelCatalog {
-  const filtered=model.offers.filter(offer=>matches(offer,filters)),ranked=rankOffers(filtered),view=catalogView(filters);
-  const rows=view==="products"?productRows(ranked):view==="merchants"?merchantRows(model.offers,filtered):ranked.map(row=>({...row,offer_count:1,available_count:Number(row.available),merchant_count:1}));
+  const filtered=model.offers.filter(offer=>matches(offer,filters)),view=catalogView(filters);
+  const rows=view==="merchants"?merchantRows(model.offers,filtered):view==="products"?productRows(rankOffers(filtered)):rankOffers(filtered).map(row=>({...row,offer_count:1,available_count:Number(row.available),merchant_count:1}));
   rows.sort((a,b)=>compareRows(a,b,filters,view));
   const total=rows.length,page=Math.min(filters.page,Math.max(1,Math.ceil(total/filters.pageSize))),start=(page-1)*filters.pageSize;
   const specRow=filters.spec?model.offers.find(row=>row.spec_key===filters.spec):undefined;

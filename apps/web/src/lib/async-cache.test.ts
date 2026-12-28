@@ -86,3 +86,22 @@ test("stale-while-revalidate keeps degraded values and failed loads out of the f
   assert.deepEqual(errors.map(error => (error as Error).message), ["offline"]);
   assert.equal(swr.stats().backgroundFailures, 1);
 });
+
+test("readers answered from the fallback while one load fails report that failure once", async () => {
+  const errors: unknown[] = [];
+  const cache = createAsyncCache<string, string>({ ttlMs: 10_000, maxEntries: 8 });
+  const swr = createStaleWhileRevalidate(cache, { maxStaleMs: 60_000, onBackgroundError: error => errors.push(error) });
+  await swr.get("a", async () => "A");
+  let fail!: (error: Error) => void;
+  const load = () => new Promise<string>((_, reject) => { fail = reject; });
+  const readers = await Promise.all(Array.from({ length: 24 }, () => swr.get("b", load)));
+  assert.ok(readers.every(reader => reader.stale && reader.value === "A"));
+  fail(new Error("Query read timeout"));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(errors.length, 1);
+  assert.equal(swr.stats().backgroundFailures, 1);
+  // The next load is a new attempt, and its failure is its own.
+  await swr.get("b", async () => { throw new Error("again"); });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(errors.map(error => (error as Error).message), ["Query read timeout", "again"]);
+});

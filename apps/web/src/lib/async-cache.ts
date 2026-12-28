@@ -110,17 +110,24 @@ export function createStaleWhileRevalidate<Key, Value>(cache: AsyncCache<Key, Va
   const now = options.now ?? Date.now;
   let latest: { key: Key; value: Value; servedAt: number } | undefined;
   const counters = { staleServed: 0, backgroundFailures: 0 };
+  const reported = new WeakSet<Promise<Value>>();
   return {
     get(key, load) {
       const ready = cache.peek(key) !== undefined;
-      const loading = cache.get(key, load).then(value => {
+      const shared = cache.get(key, load);
+      const loading = shared.then(value => {
         if (options.keep?.(value) !== false) latest = { key, value, servedAt: now() };
         return value;
       });
       const fallback = latest;
       if (!ready && fallback && fallback.key !== key && now() - fallback.servedAt <= options.maxStaleMs) {
         counters.staleServed++;
-        loading.catch(error => { counters.backgroundFailures++; options.onBackgroundError?.(error); });
+        // Readers waiting on the same load share its failure: it is counted and reported once, not once each.
+        loading.catch(error => {
+          if (reported.has(shared)) return;
+          reported.add(shared);
+          counters.backgroundFailures++; options.onBackgroundError?.(error);
+        });
         return Promise.resolve({ key: fallback.key, value: fallback.value, stale: true });
       }
       return loading.then(value => ({ key, value, stale: false }));
