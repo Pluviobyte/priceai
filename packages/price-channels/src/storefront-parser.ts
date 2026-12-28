@@ -327,8 +327,9 @@ const CURRENCY_SYMBOLS: ReadonlyArray<readonly [string, string]> = [
  */
 export function detectCurrencyFromDisplay(display: string): string | null {
   const text = display.replace(/[  ]/g, " ");
-  const iso = text.match(/(?<![A-Z])([A-Z]{3})(?![A-Z])/);
-  if (iso && KNOWN_CURRENCY_CODES.has(iso[1]!)) return iso[1]!;
+  for (const match of text.matchAll(/(?<![A-Z])([A-Z]{3})(?![A-Z])/g)) {
+    if (KNOWN_CURRENCY_CODES.has(match[1]!)) return match[1]!;
+  }
   for (const [symbol, currency] of CURRENCY_SYMBOLS) {
     if (text.includes(symbol)) return currency;
   }

@@ -295,6 +295,14 @@ test("Google local ISO currencies override Apple storefront USD fallback and ano
     assert.equal(price.currency, code);
     assert.equal(price.requiresPriceReview, false);
   }
+  // CI and SN print "F CFA 3,100 XOF/month": the non-ISO "CFA" prefix must not mask "XOF".
+  const cfa = parseGeminiSubscriptionPage(
+    geminiCard("Google AI Plus", '<span class="price"><span class="price-symbol">F\u202fCFA</span><span class="price-amount">\u00a03,100</span></span> XOF/month'),
+    "USD",
+  ).plans[0]!;
+  assert.equal(cfa.currency, "XOF");
+  assert.equal(cfa.amount, 3100);
+  assert.equal(cfa.requiresPriceReview, false);
   const sourceError = parseGeminiSubscriptionPage(geminiCard("Google AI Plus", '<span class="price"><span class="price-amount">3,100</span></span> USD/month'), "USD").plans[0]!;
   assert.equal(sourceError.currency, "USD");
   assert.equal(sourceError.amount, 3100);
