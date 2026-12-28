@@ -1,5 +1,5 @@
 import { AsyncCacheCapacityError, createAsyncCache } from "./async-cache";
-import { query } from "./database";
+import { query, withReadSnapshot } from "./database";
 import { COMPARABLE_DAYS, LIMITED_OFFER_PATTERN, MIN_COMPARABLE_OFFERS } from "./delivery-landing";
 
 export const TREND_DAYS = 30;
@@ -80,51 +80,61 @@ export function trendMove(series: TrendSeries): { first: TrendPoint; last: Trend
   return { first, last, change: last.median / first.median - 1 };
 }
 
-export async function loadProductPriceTrend(productId: string, monthly: boolean, read: typeof query = query): Promise<ProductPriceTrend> {
-  // The history holds a row only when an offer's price or stock changed, so a day's market is
-  // rebuilt from intervals: each row stands until the offer's next row, and the newest row until a
-  // day after the offer was last seen. A day counts the offers standing at its end (Beijing time;
-  // today counts what stands now). Resold listings (same title, same price) count once.
-  //
-  // Each interval is expanded to the days it covers. Joining thirty days against every interval
-  // instead compared nine million pairs for ChatGPT Plus and took 8.7 s; this form takes about
-  // 3.2 s for that product (16,000 offers, 328,000 history rows) and about a second for the rest.
+/** Computes the Beijing calendar day bounds in JS so Postgres does not plan through a CTE. */
+export function trendDateBounds(now = new Date(), days = TREND_DAYS): { today: string; firstDay: string; firstDayIso: string } {
+  const shanghaiMs = now.getTime() + 8 * 3_600_000;
+  const today = new Date(shanghaiMs).toISOString().slice(0, 10);
+  const firstDay = new Date(shanghaiMs - (days - 1) * 86_400_000).toISOString().slice(0, 10);
+  return { today, firstDay, firstDayIso: `${firstDay}T00:00:00+08:00` };
+}
+
+async function runProductPriceTrendQuery(
+  productId: string,
+  monthly: boolean,
+  read: typeof query,
+  now = new Date(),
+): Promise<ProductPriceTrend> {
+  const { today, firstDay, firstDayIso } = trendDateBounds(now, TREND_DAYS);
+  const comparableExpr = monthly
+    ? `coalesce(bool_or(oa.duration_days between $5 and $6),false) and btrim(ros.raw_title) !~* $7`
+    : `false`;
+  const attributeJoins = monthly
+    ? `left join offer_matches om on om.raw_offer_snapshot_id=ros.id
+         left join offer_attributes oa on oa.offer_match_id=om.id`
+    : ``;
+  const params = monthly
+    ? [productId, today, firstDay, firstDayIso, COMPARABLE_DAYS[0], COMPARABLE_DAYS[1], LIMITED_OFFER_PATTERN]
+    : [productId, today, firstDay, firstDayIso];
+
   const rows = await read<TrendRow>(
-    `with bounds as (
-       select (now() at time zone 'Asia/Shanghai')::date today,
-              (now() at time zone 'Asia/Shanghai')::date - ($2::int - 1) first_day,
-              ((now() at time zone 'Asia/Shanghai')::date - ($2::int - 1))::timestamp at time zone 'Asia/Shanghai' first_day_ts
-     ), eligible as materialized (
+    `with eligible as materialized (
        select o.id,o.offer_mode,
               greatest(o.last_seen_at,coalesce(o.offer_verified_at,o.last_seen_at)) + interval '24 hours' seen_until,
               hashtext(btrim(ros.raw_title)) title_key,
-              coalesce(bool_or(oa.duration_days between $3 and $4),false) and btrim(ros.raw_title) !~* $5 comparable
+              ${comparableExpr} comparable
          from offers o
-         cross join bounds b
          join raw_offer_snapshots ros on ros.id=o.latest_raw_snapshot_id
-         left join offer_matches om on om.raw_offer_snapshot_id=ros.id
-         left join offer_attributes oa on oa.offer_match_id=om.id
+         ${attributeJoins}
         where o.canonical_product_id=$1
           and o.availability_state<>'quarantined'
-          and greatest(o.last_seen_at,coalesce(o.offer_verified_at,o.last_seen_at)) + interval '24 hours' >= b.first_day_ts
+          and o.currency='CNY'
+          and greatest(o.last_seen_at,coalesce(o.offer_verified_at,o.last_seen_at)) + interval '24 hours' >= $4::timestamptz
         group by o.id,ros.id
      ), raw_history as (
        select oph.offer_id,oph.price,oph.observed_at,
               (oph.stock_state in ('in_stock','low_stock') and (oph.stock_count is null or oph.stock_count>0)) in_stock
          from offer_price_history oph
-         cross join bounds b
         where oph.offer_id in (select id from eligible)
           and oph.currency='CNY'
-          and oph.observed_at >= b.first_day_ts
+          and oph.observed_at >= $4::timestamptz
        union all
        select prev.offer_id,prev.price,prev.observed_at,prev.in_stock
          from eligible e
-         cross join bounds b
          join lateral (
            select oph.offer_id,oph.price,oph.observed_at,
                   (oph.stock_state in ('in_stock','low_stock') and (oph.stock_count is null or oph.stock_count>0)) in_stock
              from offer_price_history oph
-            where oph.offer_id=e.id and oph.currency='CNY' and oph.observed_at < b.first_day_ts
+            where oph.offer_id=e.id and oph.currency='CNY' and oph.observed_at < $4::timestamptz
             order by oph.observed_at desc
             limit 1
          ) prev on true
@@ -136,14 +146,13 @@ export async function loadProductPriceTrend(productId: string, monthly: boolean,
        select d.day::date as day,e.offer_mode,e.title_key,h.price,e.comparable
          from history h
          join eligible e on e.id=h.offer_id
-         cross join bounds b
          cross join lateral generate_series(
-           greatest((h.observed_at at time zone 'Asia/Shanghai')::date,b.first_day)::timestamp,
-           (case when coalesce(h.next_at,e.seen_until)>now() then b.today
-                 else least((coalesce(h.next_at,e.seen_until) at time zone 'Asia/Shanghai')::date - 1,b.today) end)::timestamp,
+           greatest((h.observed_at at time zone 'Asia/Shanghai')::date,$3::date)::timestamp,
+           (case when coalesce(h.next_at,e.seen_until)>now() then $2::date
+                 else least((coalesce(h.next_at,e.seen_until) at time zone 'Asia/Shanghai')::date - 1,$2::date) end)::timestamp,
            interval '1 day') d(day)
         where h.in_stock
-          and coalesce(h.next_at,e.seen_until) >= b.first_day_ts
+          and coalesce(h.next_at,e.seen_until) >= $4::timestamptz
         group by d.day,e.offer_mode,e.title_key,h.price,e.comparable
      )
      select day::text as day,offer_mode,
@@ -152,27 +161,45 @@ export async function loadProductPriceTrend(productId: string, monthly: boolean,
             count(*)::int compared_all,
             (percentile_cont(0.5) within group (order by price))::text median_all
        from listed group by day,offer_mode order by day,offer_mode`,
-    [productId, TREND_DAYS, COMPARABLE_DAYS[0], COMPARABLE_DAYS[1], LIMITED_OFFER_PATTERN],
+    params,
   );
   return buildTrendSeries(rows, monthly);
 }
 
+export async function loadProductPriceTrend(productId: string, monthly: boolean, read?: typeof query): Promise<ProductPriceTrend> {
+  if (read) return runProductPriceTrendQuery(productId, monthly, read);
+  // Use a single repeatable-read connection with jit=off and max_parallel_workers_per_gather=0
+  // so cold builds do not pay ~1.1 s of LLVM JIT overhead or take CPUs from live page requests.
+  return withReadSnapshot(snapshot => runProductPriceTrendQuery(productId, monthly, snapshot));
+}
+
+const FAILURE_COOLDOWN_MS = 60_000;
 const globalForTrend = globalThis as typeof globalThis & {
   priceRadarProductTrendCache?: ReturnType<typeof createAsyncCache<string, ProductPriceTrend>>;
+  priceRadarProductTrendCooldown?: Map<string, number>;
 };
-// Rebuilding thirty days of the largest product takes about three seconds on the production
-// database (five on a cold cache), and a daily median barely moves within hours. Two reads at most run at once: a
-// crawler walking every product page must not queue ninety of these behind real visitors.
+// One cold build runs at a time so restarts or crawlers cannot pile up heavy history reads
+// simultaneously; failed keys cool down briefly instead of retrying on every request.
 const trendCache = globalForTrend.priceRadarProductTrendCache
-  ?? createAsyncCache<string, ProductPriceTrend>({ ttlMs: 6 * 60 * 60_000, maxEntries: 256, maxPending: 2 });
+  ?? createAsyncCache<string, ProductPriceTrend>({ ttlMs: 6 * 60 * 60_000, maxEntries: 256, maxPending: 1 });
+const trendCooldown = globalForTrend.priceRadarProductTrendCooldown ?? new Map<string, number>();
 globalForTrend.priceRadarProductTrendCache = trendCache;
+globalForTrend.priceRadarProductTrendCooldown = trendCooldown;
 
 /** The trend, or null when it is not available right now; the page is complete without it. */
 export async function getProductPriceTrend(productId: string, monthly: boolean): Promise<ProductPriceTrend | null> {
+  const key = `${productId}:${monthly ? "m" : "a"}`;
+  const cooldownUntil = trendCooldown.get(key);
+  if (cooldownUntil && Date.now() < cooldownUntil) return null;
   try {
-    return await trendCache.get(`${productId}:${monthly ? "m" : "a"}`, () => loadProductPriceTrend(productId, monthly));
+    const result = await trendCache.get(key, () => loadProductPriceTrend(productId, monthly));
+    trendCooldown.delete(key);
+    return result;
   } catch (error) {
-    if (!(error instanceof AsyncCacheCapacityError)) console.error("product_price_trend_failed", error);
+    if (!(error instanceof AsyncCacheCapacityError)) {
+      trendCooldown.set(key, Date.now() + FAILURE_COOLDOWN_MS);
+      console.error("product_price_trend_failed", error);
+    }
     return null;
   }
 }

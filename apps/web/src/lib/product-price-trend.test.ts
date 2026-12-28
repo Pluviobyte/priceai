@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTrendSeries, trendMove, type TrendRow } from "./product-price-trend";
+import { buildTrendSeries, trendDateBounds, trendMove, type TrendRow } from "./product-price-trend";
+
+test("trendDateBounds computes Asia/Shanghai 30-day calendar window", () => {
+  const bounds = trendDateBounds(new Date("2026-12-28T06:00:00Z"), 30);
+  assert.deepEqual(bounds, { today: "2026-12-28", firstDay: "2026-11-29", firstDayIso: "2026-11-29T00:00:00+08:00" });
+});
 
 const day = (index: number) => `2026-11-${String(index + 5).padStart(2, "0")}`;
 const rows = (mode: string, count: number, at: (index: number) => Partial<TrendRow>): TrendRow[] =>

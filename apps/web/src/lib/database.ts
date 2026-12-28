@@ -97,6 +97,7 @@ export async function withReadSnapshot<Result>(work: (read: typeof query) => Pro
   try {
     await client.query("begin transaction isolation level repeatable read read only");
     await client.query("set local max_parallel_workers_per_gather=0");
+    await client.query("set local jit=off");
     const result = await work(async <Row extends QueryResultRow>(text: string, values: readonly unknown[] = []) =>
       (await client.query<Row>(text, [...values])).rows);
     await client.query("commit");
