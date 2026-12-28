@@ -752,19 +752,27 @@ async function loadPublicProductListing(slug: string, filters: OfferFilters, pag
   if (!product) return null;
   const values: unknown[] = [generationId, product.id];
   const filtered = filterOfferSql(filters, values);
-  const [listing, stats] = await Promise.all([
+  const available = `availability_state='purchasable' and stock_state in ('in_stock','low_stock')
+        and (stock_count is null or stock_count>0) and offer_verified_at>now()-interval '24 hours'`;
+  const [listing, stats, modes] = await Promise.all([
     readOfferPage(`${offerDetailSelect()} where o.publish_generation_id=$1 and o.canonical_product_id=$2
       and ${filtered.conditions.join(" and ")}`, filtered.orderBy, values, page),
     query<{ total: number; available: number; latest: Date | null }>(`select count(*)::int total,
-      count(*) filter (where availability_state='purchasable' and stock_state in ('in_stock','low_stock')
-        and (stock_count is null or stock_count>0) and offer_verified_at>now()-interval '24 hours')::int available,
+      count(*) filter (where ${available})::int available,
       max(offer_verified_at) latest from offers
       where publish_generation_id=$1 and canonical_product_id=$2 and availability_state <> 'quarantined'`,
       [generationId, product.id]),
+    // One row per delivery mode across the whole product, so the mode tabs keep their
+    // counts whichever mode or filter is selected.
+    query<{ mode: string; total: number; available: number; lowest: string | null }>(`select offer_mode mode,
+      count(*)::int total, count(*) filter (where ${available})::int available,
+      min(price) filter (where ${available} and currency='CNY')::text lowest
+      from offers where publish_generation_id=$1 and canonical_product_id=$2 and availability_state <> 'quarantined'
+      group by offer_mode`, [generationId, product.id]),
   ]);
   return { ...listing, id: product.id, slug: product.slug, name: product.name, brand: product.brand,
     planFamily: product.plan_family, family: product.family, billingPeriod: product.billing_period,
-    overview: stats[0] ?? { total: 0, available: 0, latest: null } };
+    overview: stats[0] ?? { total: 0, available: 0, latest: null }, modes };
 }
 
 type ProductListing = NonNullable<Awaited<ReturnType<typeof loadPublicProductListing>>>;

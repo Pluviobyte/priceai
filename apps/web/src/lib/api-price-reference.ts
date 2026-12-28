@@ -46,10 +46,22 @@ export const API_MODEL_PRICES: readonly ApiModelPrice[] = [
   { vendor: "google", id: "gemini-4-carbon", name: "Gemini 4 Carbon", input: 4, cachedInput: 0.2, output: 20 },
   { vendor: "google", id: "gemini-4-neon", name: "Gemini 4 Neon", input: 3, cachedInput: 0.15, output: 15 },
   { vendor: "google", id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen", input: 1.5, cachedInput: 0.075, output: 7.5 },
-  // Introductory price through 2026-12-31.
+  // Introductory price through 2026-12-31; doubles on 2027-01-01 UTC.
   { vendor: "google", id: "gemini-3.8-flash", name: "Gemini 3.8 Flash", input: 0.75, cachedInput: 0.075, output: 3.75, surcharge: "2027 年 1 月 1 日起单价翻倍（输入 $1.50、输出 $7.50）" },
   { vendor: "google", id: "gemini-3.5-flash-lite", name: "Gemini 3.5 Flash-Lite", input: 0.3, cachedInput: 0.03, output: 2.5 },
   { vendor: "xai", id: "grok-4.7", name: "Grok 4.7", input: 2, cachedInput: 0.5, output: 6, surcharge: XAI_LONG },
   { vendor: "xai", id: "grok-4.5", name: "Grok 4.5", input: 2, cachedInput: 0.3, output: 6, surcharge: XAI_LONG },
   { vendor: "xai", id: "grok-4.3", name: "Grok 4.3", input: 1.25, cachedInput: 0.2, output: 2.5, surcharge: XAI_LONG },
 ];
+
+const GEMINI_38_FLASH_STANDARD_EFFECTIVE_MS = Date.UTC(2027, 0, 1, 0, 0, 0);
+
+/** Returns API list prices active at `now`, applying scheduled published rate changes. */
+export function getApiModelPrices(now = new Date()): readonly ApiModelPrice[] {
+  if (now.getTime() < GEMINI_38_FLASH_STANDARD_EFFECTIVE_MS) return API_MODEL_PRICES;
+  return API_MODEL_PRICES.map((model) =>
+    model.id === "gemini-3.8-flash"
+      ? { vendor: model.vendor, id: model.id, name: model.name, input: 1.5, cachedInput: 0.15, output: 7.5 }
+      : model,
+  );
+}

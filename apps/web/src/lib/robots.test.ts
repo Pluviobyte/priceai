@@ -8,5 +8,8 @@ test("robots.txt keeps training crawlers out but lets Chinese search engines in"
   assert.match(text, /User-agent: GPTBot\nDisallow: \//);
   assert.doesNotMatch(text, /Baiduspider|PetalBot/);
   assert.match(text, /Disallow: \/out\//);
+  assert.match(text, /Disallow: \/\*\?\*mode=/);
+  assert.match(text, /Disallow: \/\*\?\*page=/);
+  assert.doesNotMatch(text, /home=/);
   assert.match(text, /Sitemap: https:\/\/priceai\.io\/sitemap\.xml/);
 });

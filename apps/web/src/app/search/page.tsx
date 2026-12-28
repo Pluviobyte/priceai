@@ -4,7 +4,11 @@ import { searchPublicOffers } from "@/lib/public-catalog";
 import { PublicOfferList } from "../public-offer-list";
 
 // Title and description come from the root layout; only the canonical is set here.
-export const metadata: Metadata = { alternates: { canonical: "/search" } };
+export const metadata: Metadata = {
+  alternates: { canonical: "/search" },
+  title: "搜索 AI 订阅商品与卡网商家 | PriceAI",
+  description: "全站检索 ChatGPT、Claude、Gemini、Grok 及各类 AI 工具的卡网公开报价、原始商品名与收录商家，实时核验价格与库存。",
+};
 
 export const dynamic = "force-dynamic";
 

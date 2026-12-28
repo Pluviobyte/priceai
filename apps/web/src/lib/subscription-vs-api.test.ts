@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { API_MODEL_PRICES, API_PRICE_SOURCES } from "./api-price-reference";
+import { API_MODEL_PRICES, API_PRICE_SOURCES, getApiModelPrices } from "./api-price-reference";
 import { apiMonthlyCost, comparePlan, USAGE_PRESETS } from "./subscription-vs-api";
 
 const model = (id: string) => API_MODEL_PRICES.find(item => item.id === id)!;
@@ -35,4 +35,18 @@ test("every listed model has sane prices and a vendor with a source page", () =>
     assert.match(API_PRICE_SOURCES[item.vendor].url, /^https:\/\//);
   }
   assert.equal(new Set(API_MODEL_PRICES.map(item => item.id)).size, API_MODEL_PRICES.length);
+});
+
+test("Gemini 3.8 Flash doubles automatically on 2027-01-01 UTC and drops the introductory note", () => {
+  const before = getApiModelPrices(new Date("2026-12-31T23:59:59Z")).find(item => item.id === "gemini-3.8-flash")!;
+  assert.equal(before.input, 0.75);
+  assert.equal(before.cachedInput, 0.075);
+  assert.equal(before.output, 3.75);
+  assert.ok(before.surcharge);
+
+  const after = getApiModelPrices(new Date("2027-01-01T00:00:00Z")).find(item => item.id === "gemini-3.8-flash")!;
+  assert.equal(after.input, 1.5);
+  assert.equal(after.cachedInput, 0.15);
+  assert.equal(after.output, 7.5);
+  assert.equal(after.surcharge, undefined);
 });

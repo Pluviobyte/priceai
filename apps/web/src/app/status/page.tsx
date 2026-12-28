@@ -2,7 +2,11 @@ import type { Metadata } from "next";
 import { getCachedPublicHealth } from "@/lib/public-platform";
 
 // Title and description come from the root layout; only the canonical is set here.
-export const metadata: Metadata = { alternates: { canonical: "/status" } };
+export const metadata: Metadata = {
+  alternates: { canonical: "/status" },
+  title: "数据采集与系统状态 | PriceAI",
+  description: "实时查看 PriceAI 的全网公开报价发布进度、活跃采集来源健康度、官方订阅核验覆盖率与数据库运行状态。",
+};
 
 export const dynamic = "force-dynamic";
 

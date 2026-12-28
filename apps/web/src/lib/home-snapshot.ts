@@ -54,14 +54,19 @@ export interface BaselineRow {
   official: { cny: number; note: string; evidenceUrl: string; detailUrl: string } | null;
   /** 已收录同套餐、同周期的官方地区/渠道最低价。 */
   officialFloor?: { cny: number; note: string; evidenceUrl: string; detailUrl: string } | null;
-  /** 当前可买最低价：24 小时内验证过、有货、与官方价同规格。 */
+  /**
+   * 当前可买最低代充价：24 小时内验证过、有货、30 天，充值到买家自己的账号。
+   * 只有它与官方价同为「自己的账号、一个月」，所以只拿它算折扣。
+   */
   lowest: {
     cny: number;
     mode: OfferMode;
     merchantName: string | null;
     warrantyNote: string;
   } | null;
-  /** 全部有效报价的价格带，用于分布条。 */
+  /** 成品账号与兑换码的最低价：账号由别人建好交付，权益和风险不同，单独列出，不参与折扣。 */
+  handedOver?: { cny: number; mode: OfferMode; merchantName: string | null; verifiedAt: string } | null;
+  /** 代充报价的价格带，用于分布条。 */
   band: { minCny: number; maxCny: number } | null;
   offerCount: number;
   inStockMerchantCount: number;
@@ -152,12 +157,16 @@ export function buildHomeBaseline(prices: OfficialSubscriptionPrice[], offers: H
       offerCount: eligible.length, inStockMerchantCount: new Set(eligible.map(o=>o.merchant_id)).size,
       verifiedAt: eligible.length ? new Date(Math.max(...eligible.map(o=>o.verified_at.getTime()))).toISOString() : null,
     };
-    const lowest = eligible[0];
-    const sameMode = lowest ? eligible.filter(o => o.mode === lowest.mode) : [];
+    // Only an own-account recharge is the same thing the official price buys; a finished
+    // account or code is someone else's account and is listed beside it, never ranked against it.
+    const sameMode = eligible.filter(o => DELIVERY_FAMILY_OF[o.mode] === "own-account");
+    const lowest = sameMode[0];
+    const handedOver = eligible.find(o => DELIVERY_FAMILY_OF[o.mode] === "handed-over");
     return { ...base,
       official: officialQuote(reference),
       officialFloor: officialQuote(floor),
       lowest: lowest ? { cny: Number(lowest.price), mode: lowest.mode, merchantName: lowest.merchant_name, warrantyNote: ["none","unknown"].includes(lowest.warranty_type) ? "质保未确认" : "商家标注质保，购买前复核" } : null,
+      handedOver: handedOver ? { cny: Number(handedOver.price), mode: handedOver.mode, merchantName: handedOver.merchant_name, verifiedAt: handedOver.verified_at.toISOString() } : null,
       band: sameMode.length ? { minCny: Number(lowest!.price), maxCny: Math.max(...sameMode.map(o=>Number(o.price))) } : null,
       offerCount: sameMode.length, inStockMerchantCount: new Set(sameMode.map(o=>o.merchant_id)).size,
       verifiedAt: lowest?.verified_at.toISOString() ?? null,

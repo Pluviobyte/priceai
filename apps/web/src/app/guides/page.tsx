@@ -3,7 +3,11 @@ import Link from "next/link";
 import { API_SECTIONS_ENABLED } from "@/lib/site-features";
 import { GuideShell } from "./guide-shell";
 
-export const metadata: Metadata = { alternates: { canonical: "/guides" }, title: "PriceAI 快速入门：如何比价、判断渠道和选择购买路径 | PriceAI" };
+export const metadata: Metadata = {
+  alternates: { canonical: "/guides" },
+  title: "PriceAI 快速入门：如何比价、判断渠道和选择购买路径 | PriceAI",
+  description: "PriceAI 新手指南与比价入门：拆解官方直购、卡网代充、成品号与 API 中转的真实差异、常见标题术语和防坑检查清单。",
+};
 
 const toc = [
   { id: "introduction", label: "1.1 快速入门", level: 2 as const },

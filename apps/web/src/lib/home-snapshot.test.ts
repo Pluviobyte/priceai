@@ -18,6 +18,19 @@ test("home minimum, merchant and distribution belong to the same delivery mode",
  assert.deepEqual(rows.map(r=>r.slug),["chatgpt-plus","chatgpt-pro-5x","chatgpt-pro-20x","claude-pro","claude-max-5x","claude-max-20x","gemini-pro","supergrok","resource-gmail"]);
 });
 
+test("a cheaper finished account or code is listed beside the recharge minimum, never ranked against the official price",()=>{
+ const now=new Date();
+ const base:HomeOffer={id:"a",slug:"chatgpt-plus",price:"108",currency:"CNY",mode:"recharge",merchant_id:"m1",merchant_name:"代充店",warranty_type:"subscription_period",verified_at:now};
+ const rows=buildHomeBaseline([],[base,{...base,id:"b",price:"16",mode:"finished_account",merchant_id:"m2",merchant_name:"成品号店"},
+  {...base,id:"c",price:"19",mode:"redeem_code",merchant_id:"m3"}]);
+ const row=rows[0]!;
+ assert.equal(row.lowest?.cny,108);assert.equal(row.lowest?.mode,"recharge");
+ assert.deepEqual(row.handedOver,{cny:16,mode:"finished_account",merchantName:"成品号店",verifiedAt:now.toISOString()});
+ assert.deepEqual(row.band,{minCny:108,maxCny:108});assert.equal(row.offerCount,1);
+ const onlyAccounts=buildHomeBaseline([],[{...base,mode:"finished_account",price:"16"}])[0]!;
+ assert.equal(onlyAccounts.lowest,null);assert.equal(onlyAccounts.band,null);assert.equal(onlyAccounts.handedOver?.cny,16);
+});
+
 test("home ignores non-finite and nonpositive prices and keeps verification time of the minimum",()=>{
  const old=new Date(Date.now()-3600000), fresh=new Date();
  const base:HomeOffer={id:"a",slug:"claude-pro",price:"80",currency:"CNY",mode:"recharge",merchant_id:"m1",merchant_name:"甲",warranty_type:"none",verified_at:old};

@@ -792,6 +792,8 @@ body { color: var(--color-text-body); background: var(--color-page); font-family
 .blue-engine-offers strong { font: 650 15px "DM Sans", system-ui, sans-serif; }
 .blue-engine-view { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 15px; border: 1px solid #cfd8ee; border-radius: 9px; color: var(--blue-brand); font-size: 13px; font-weight: 700; white-space: nowrap; }
 .blue-engine-view:hover { color: #fff; border-color: var(--blue-brand); background: var(--blue-brand); }
+.blue-engine-alt { display: block; margin-top: 7px; padding-top: 6px; border-top: 1px dashed var(--blue-line); color: var(--blue-body); font-size: 11px; line-height: 1.35; }
+.blue-engine-alt:hover { color: var(--blue-ink); }
 .blue-engine-lowest-range strong { color: var(--blue-ink); font-size: 16px; }
 .blue-engine-row.blue-engine-all { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 0; color: inherit; text-decoration: none; }
 .blue-engine-row.blue-engine-all:hover { background: var(--color-surface); }
@@ -1754,6 +1756,11 @@ html[data-theme="dark"] .priceai-emotion-tag.purple { background: rgba(168, 85, 
 .priceai-product-heading h2 { margin: 0; color: var(--color-text-primary); font: 600 30px/38px "Songti SC", STSong, SimSun, Georgia, serif; }
 .priceai-product-heading p { margin: 3px 0 0; color: var(--color-text-muted); font-size: 11px; }
 .priceai-product-heading > span { color: var(--color-text-muted); font-size: 11px; }
+.priceai-product-modes { display: flex; gap: 8px; margin-bottom: 14px; padding: 2px; overflow-x: auto; }
+.priceai-product-modes a { min-width: 128px; display: grid; gap: 3px; padding: 10px 14px; border-radius: 8px; color: var(--color-text-muted); background: var(--color-panel); box-shadow: 0 0 0 1px var(--color-border-soft); font-size: 11px; white-space: nowrap; }
+.priceai-product-modes a[aria-current="page"] { box-shadow: 0 0 0 2px var(--color-primary); }
+.priceai-product-modes b { display: flex; align-items: baseline; gap: 6px; color: var(--color-text-primary); font-size: 13px; }
+.priceai-product-modes em { color: var(--color-text-body); font-size: 12px; font-style: normal; font-weight: 600; }
 .priceai-product-filters { min-height: 64px; display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--color-border); border-bottom: 1px solid var(--color-border); }
 .priceai-product-filters > * { min-height: 35px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: 999px; color: var(--color-text-muted); background: var(--color-surface); font-size: 12px; white-space: nowrap; }
 .priceai-product-table-wrap { margin-top: 22px; overflow-x: auto; border-radius: 8px; background: var(--color-panel); box-shadow: 0 0 0 1px var(--color-border-soft), 0 18px 50px #2d34350a; }

@@ -2,7 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 // Title and description come from the root layout; only the canonical is set here.
-export const metadata: Metadata = { alternates: { canonical: "/submit" } };
+export const metadata: Metadata = {
+  alternates: { canonical: "/submit" },
+  title: "提交卡网店铺或公开报价来源 | PriceAI",
+  description: "向 PriceAI 推荐或提交新的 AI 订阅发卡网与公开渠道来源，系统将自动进行安全预检、结构识别与限量试采后纳入收录审核。",
+};
 
 export const dynamic = "force-dynamic";
 

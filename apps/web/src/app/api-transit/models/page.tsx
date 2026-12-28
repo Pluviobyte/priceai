@@ -4,7 +4,11 @@ import { getTransitOverview, getTransitPrices } from "@/lib/public-pricing";
 import { SiteFooter } from "../../site-footer";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { alternates: { canonical: "/api-transit/models" }, title: "中转 API 模型价格 | PriceAI" };
+export const metadata: Metadata = {
+  alternates: { canonical: "/api-transit/models" },
+  title: "中转 API 模型价格 | PriceAI",
+  description: "按模型汇总各家 OpenAI 兼容 API 中转站与网关的输入输出单价、倍率换算和公开分组定价，方便横向对比按量成本。",
+};
 
 export default async function TransitModelsPage({ searchParams }: { searchParams: Promise<{ provider?: string; page?: string }> }) {
   const params = await searchParams;

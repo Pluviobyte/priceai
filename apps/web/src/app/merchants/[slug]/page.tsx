@@ -15,7 +15,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   // Pages with no published offer stay out of the index (and the sitemap) until offers return.
   // A failed read leaves the page indexable.
   const listed = await merchantHasPublishedOffers(merchant.id).catch(() => true);
-  return { title: `${merchant.name} 报价与健康度 | AI 价格雷达`, description: `查看 ${merchant.name} 的 AI 订阅报价、来源健康度和最后成功采集时间。`, alternates: { canonical: `/merchants/${merchant.slug}` }, ...(listed ? {} : { robots: { index: false, follow: true } }) };
+  return { title: `${merchant.name} 报价与健康度 | AI 价格雷达`, description: `查看 ${merchant.name} 在 PriceAI 收录的全部 AI 订阅代充、成品号与兑换码公开报价，核对店铺采集健康状态、首次收录时间与最近成功更新时间。`, alternates: { canonical: `/merchants/${merchant.slug}` }, ...(listed ? {} : { robots: { index: false, follow: true } }) };
 }
 
 function date(value: Date | null): string { return value ? new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", dateStyle: "medium", timeStyle: "short" }).format(value) : "—"; }

@@ -68,7 +68,10 @@ function BaselineRowView({ row, placeholder }: { row: BaselineRow; placeholder: 
             <p className="blue-engine-mode"><em>{OFFER_MODE_LABEL[row.lowest.mode]}</em>{row.lowest.warrantyNote}</p>
             <small>{row.lowest.merchantName ?? "渠道待确认"} · {relative(row.verifiedAt)}</small>
           </>
-        : <span className="blue-engine-nodata">暂无同规格近期有货报价</span>}
+        : <span className="blue-engine-nodata">暂无近期有货代充报价</span>}
+      {row.handedOver && <Link className="blue-engine-alt" href={`/products/${row.slug}?mode=${row.handedOver.mode}`}>
+        {OFFER_MODE_LABEL[row.handedOver.mode]} {cny(row.handedOver.cny)} 起 · 不计折扣 ›
+      </Link>}
     </div>
 
     <Band row={row} />
@@ -163,11 +166,11 @@ export function PriceBaselineTable({ snapshot }: { snapshot: HomeSnapshot }) {
         </form>
       </div>
 
-      <p className="blue-engine-legend">{placeholder ? "数据暂时读取失败，请稍后重试。" : "官方正价为美国官网月付价；官方底价为已收录地区与官方渠道中，同套餐月付的有效最低价，购买资格与税费以原站为准。渠道最低价口径：24 小时内验证过、标记有货、且与官方价同规格的报价。价格带和有效报价数按最低价对应的交付方式统计；渠道权益和税费可能不同。"}</p>
+      <p className="blue-engine-legend">{placeholder ? "数据暂时读取失败，请稍后重试。" : "官方正价为美国官网月付价；官方底价为已收录地区与官方渠道中，同套餐月付的有效最低价，购买资格与税费以原站为准。代充最低价只取 24 小时内验证过、标记有货、30 天、充值到你自己账号的报价，与官方价同为「自己的账号、一个月」，折扣按它计算。成品账号和兑换码是别人建好的账号，单独列出最低价，不计折扣。价格带和报价数只统计代充；渠道权益和税费可能不同。"}</p>
 
       {snapshot.warnings?.map(warning => <p key={warning} role="status" className="blue-engine-nodata">{warning}</p>)}
       <div className="blue-engine-table">
-        <div className="blue-engine-table-head"><span>标准商品</span><span>官方正价（折人民币）</span><span>官方底价（折人民币）</span><span>渠道最低价</span><span>价格分布</span><span>同交付方式报价</span><span /></div>
+        <div className="blue-engine-table-head"><span>标准商品</span><span>官方正价（折人民币）</span><span>官方底价（折人民币）</span><span>代充最低价</span><span>代充价格分布</span><span>代充报价</span><span /></div>
         {baseline.map((row) => row.kind === "resource"
           ? <ResourceRowView row={row} placeholder={placeholder} key={row.slug} />
           : <BaselineRowView row={row} placeholder={placeholder} key={row.slug} />)}

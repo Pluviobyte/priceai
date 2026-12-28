@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
-// Title and description come from the root layout; only the canonical is set here.
-export const metadata: Metadata = { alternates: { canonical: "/merchant-feed" } };
+export const metadata: Metadata = {
+  alternates: { canonical: "/merchant-feed" },
+  title: "商家 Feed 申请 | PriceAI",
+  description: "面向 AI 订阅与卡网商家的公开 JSON Feed 接入说明，包含字段规范、安全预检、限量试采与人工审核准入流程。",
+};
 
 export default function MerchantFeedPage() {
   const example = { schemaVersion: 1, merchant: { name: "Example" }, items: [{ id: "sku-1", title: "ChatGPT Plus 1 month", price: 99, currency: "CNY", stockCount: 8, stockState: "in_stock", url: "https://merchant.example/products/sku-1", description: "独立账号，30 天质保" }] };

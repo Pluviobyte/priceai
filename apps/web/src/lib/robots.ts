@@ -15,7 +15,11 @@ const DISALLOWED_PATHS = [
   "/out/",
   "/account", "/login",
   // Filtered and paged views repeat the canonical pages listed in the sitemap.
+  // Keep /?home=1 allowed: it still carries ~50% of Bing homepage clicks until Bing merges it.
   "/*?*group=", "/*?*sort=", "/*?*view=", "/*?*q=",
+  "/*?*product=", "/*?*category=", "/*?*station=", "/*?*mode=", "/*?*page=",
+  "/*?*warranty=", "/*?*ownership=", "/*?*stock=", "/*?*currency=",
+  "/*?*period=", "/*?*phone=", "/*?*scope=",
 ];
 
 export function robotsText(base: string): string {

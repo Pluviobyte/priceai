@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { OFFICIAL_SUBSCRIPTION_PLAN_CATALOG } from "@price-radar/price-channels/subscription-catalog";
 import { regionDisplayName } from "@price-radar/price-channels/storefront-catalog";
-import { API_MODEL_PRICES, API_PRICE_SOURCES, API_PRICES_CHECKED_ON, type ApiVendor } from "@/lib/api-price-reference";
+import { API_PRICE_SOURCES, API_PRICES_CHECKED_ON, getApiModelPrices, type ApiVendor } from "@/lib/api-price-reference";
 import { officialPriceHref } from "@/lib/official-subscription-links";
 import { summarizeOfficialRegions } from "@/lib/official-region-summary";
 import { getCachedOfficialSubscriptionPrices, type OfficialSubscriptionPrice } from "@/lib/public-pricing";
@@ -48,12 +48,13 @@ export default async function CalculatorPage() {
   // Dollars to yuan at the rate the official prices on this site were converted with today.
   const dollarRow = prices.find(row => row.currency === "USD" && row.countryCode === "US" && row.amount !== null && row.cnyEstimate !== null && Number(row.amount) > 0 && row.eligibleForComparison);
   const usdCny = dollarRow ? Number(dollarRow.cnyEstimate) / Number(dollarRow.amount) : null;
+  const activeModelPrices = getApiModelPrices();
   const vendors: CalculatorVendor[] = VENDORS.map((key) => ({
     key,
     label: API_PRICE_SOURCES[key].subscription,
     apiLabel: API_PRICE_SOURCES[key].label,
     sourceUrl: API_PRICE_SOURCES[key].url,
-    models: API_MODEL_PRICES.filter(model => model.vendor === key),
+    models: activeModelPrices.filter(model => model.vendor === key),
     plans: OFFICIAL_SUBSCRIPTION_PLAN_CATALOG
       .filter(plan => plan.vendor === key && plan.billingPeriod === "month")
       .flatMap((plan) => planOption(plan, prices.filter(row => row.vendor.toLowerCase() === key && row.planCode === plan.planCode)) ?? [])
