@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTrendSeries, trendDateBounds, trendMove, type TrendRow } from "./product-price-trend";
+import { buildTrendSeries, loadProductPriceTrend, trendDateBounds, trendMove, type TrendRow } from "./product-price-trend";
 
 test("trendDateBounds computes Asia/Shanghai 30-day calendar window", () => {
   const bounds = trendDateBounds(new Date("2026-12-28T06:00:00Z"), 30);
@@ -40,4 +40,43 @@ test("days with too few distinct prices are skipped, and a line needs a week of 
   const enough = rows("recharge", 12, index => ({ compared_all: index < 4 ? 3 : 20, median_all: "100" }));
   assert.equal(buildTrendSeries(enough, false).series[0]!.points.length, 8);
   assert.deepEqual(buildTrendSeries([], true), { days: [], series: [] });
+});
+
+test("loadProductPriceTrend skips sparse modes and queries snapshots + history per active mode", async () => {
+  const calls: Array<{ sql: string; values: readonly unknown[] }> = [];
+  const fakeRead = async (sql: string, values: readonly unknown[] = []) => {
+    calls.push({ sql, values });
+    if (sql.includes("from offers o")) {
+      return [
+        ...Array.from({ length: 10 }, (_, i) => ({
+          id: `00000000-0000-0000-0000-0000000000${String(i).padStart(2, "0")}`,
+          latest_raw_snapshot_id: `10000000-0000-0000-0000-0000000000${String(i).padStart(2, "0")}`,
+          offer_mode: "recharge",
+          seen_until: "2026-12-29 00:00:00+00",
+        })),
+        {
+          id: "00000000-0000-0000-0000-000000000099",
+          latest_raw_snapshot_id: "10000000-0000-0000-0000-000000000099",
+          offer_mode: "web_mirror",
+          seen_until: "2026-12-29 00:00:00+00",
+        },
+      ];
+    }
+    if (sql.includes("from raw_offer_snapshots ros")) {
+      const ids = values[0] as string[];
+      assert.equal(ids.length, 10, "sparse web_mirror mode should be excluded before snapshot lookup");
+      return ids.map((id, i) => ({ id, title_key: 1000 + i, comparable: true }));
+    }
+    if (sql.includes("from offer_price_history oph")) {
+      assert.equal(values[7], "recharge");
+      return recharge;
+    }
+    throw new Error(`unexpected query: ${sql}`);
+  };
+
+  const trend = await loadProductPriceTrend("prod-1", true, fakeRead as never);
+  assert.equal(calls.length, 3);
+  assert.equal(trend.series.length, 1);
+  assert.equal(trend.series[0]!.mode, "recharge");
+  assert.equal(trend.series[0]!.comparable, true);
 });

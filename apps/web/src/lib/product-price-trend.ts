@@ -88,6 +88,21 @@ export function trendDateBounds(now = new Date(), days = TREND_DAYS): { today: s
   return { today, firstDay, firstDayIso: `${firstDay}T00:00:00+08:00` };
 }
 
+const SNAPSHOT_CHUNK_SIZE = 3_000;
+
+interface OfferCandidateRow {
+  id: string;
+  latest_raw_snapshot_id: string;
+  offer_mode: string;
+  seen_until: string;
+}
+
+interface SnapshotAttributeRow {
+  id: string;
+  title_key: number;
+  comparable: boolean;
+}
+
 async function runProductPriceTrendQuery(
   productId: string,
   monthly: boolean,
@@ -95,82 +110,148 @@ async function runProductPriceTrendQuery(
   now = new Date(),
 ): Promise<ProductPriceTrend> {
   const { today, firstDay, firstDayIso } = trendDateBounds(now, TREND_DAYS);
+
+  // Step 1: load only the lightweight offer rows for this product (~180 ms even for ChatGPT Plus).
+  const candidates = await read<OfferCandidateRow>(
+    `select o.id,
+            o.latest_raw_snapshot_id,
+            o.offer_mode,
+            (greatest(o.last_seen_at, coalesce(o.offer_verified_at, o.last_seen_at)) + interval '24 hours')::text seen_until
+       from offers o
+      where o.canonical_product_id = $1
+        and o.availability_state <> 'quarantined'
+        and o.currency = 'CNY'
+        and greatest(o.last_seen_at, coalesce(o.offer_verified_at, o.last_seen_at)) + interval '24 hours' >= $2::timestamptz`,
+    [productId, firstDayIso],
+  );
+  if (candidates.length < MIN_COMPARABLE_OFFERS) return { days: [], series: [] };
+
+  // Modes with fewer than MIN_COMPARABLE_OFFERS total offers can never yield a valid daily point.
+  const byMode = new Map<string, OfferCandidateRow[]>();
+  for (const row of candidates) {
+    const list = byMode.get(row.offer_mode);
+    if (list) list.push(row);
+    else byMode.set(row.offer_mode, [row]);
+  }
+  const activeModes = [...byMode.entries()].filter(([, list]) => list.length >= MIN_COMPARABLE_OFFERS);
+  if (activeModes.length === 0) return { days: [], series: [] };
+
+  // Step 2: resolve raw_title hash + monthly comparability in bounded snapshot chunks so cold
+  // disk lookups into raw_offer_snapshots / offer_matches / offer_attributes stay well under 2 s
+  // per statement even for the largest product.
+  const snapshotIds = [...new Set(activeModes.flatMap(([, list]) => list.map(item => item.latest_raw_snapshot_id)))];
+  const snapshotInfo = new Map<string, { titleKey: number; comparable: boolean }>();
   const comparableExpr = monthly
-    ? `coalesce(bool_or(oa.duration_days between $5 and $6),false) and btrim(ros.raw_title) !~* $7`
+    ? `coalesce(oa.duration_days between $2 and $3, false) and btrim(ros.raw_title) !~* $4`
     : `false`;
   const attributeJoins = monthly
-    ? `left join offer_matches om on om.raw_offer_snapshot_id=ros.id
-         left join offer_attributes oa on oa.offer_match_id=om.id`
+    ? `left join offer_matches om on om.raw_offer_snapshot_id = ros.id
+       left join offer_attributes oa on oa.offer_match_id = om.id`
     : ``;
-  const params = monthly
-    ? [productId, today, firstDay, firstDayIso, COMPARABLE_DAYS[0], COMPARABLE_DAYS[1], LIMITED_OFFER_PATTERN]
-    : [productId, today, firstDay, firstDayIso];
 
-  const rows = await read<TrendRow>(
-    `with eligible as materialized (
-       select o.id,o.offer_mode,
-              greatest(o.last_seen_at,coalesce(o.offer_verified_at,o.last_seen_at)) + interval '24 hours' seen_until,
-              hashtext(btrim(ros.raw_title)) title_key,
+  for (let offset = 0; offset < snapshotIds.length; offset += SNAPSHOT_CHUNK_SIZE) {
+    const chunk = snapshotIds.slice(offset, offset + SNAPSHOT_CHUNK_SIZE);
+    const params = monthly
+      ? [chunk, COMPARABLE_DAYS[0], COMPARABLE_DAYS[1], LIMITED_OFFER_PATTERN]
+      : [chunk];
+    const snapRows = await read<SnapshotAttributeRow>(
+      `select ros.id,
+              hashtext(btrim(ros.raw_title))::int title_key,
               ${comparableExpr} comparable
-         from offers o
-         join raw_offer_snapshots ros on ros.id=o.latest_raw_snapshot_id
+         from raw_offer_snapshots ros
          ${attributeJoins}
-        where o.canonical_product_id=$1
-          and o.availability_state<>'quarantined'
-          and o.currency='CNY'
-          and greatest(o.last_seen_at,coalesce(o.offer_verified_at,o.last_seen_at)) + interval '24 hours' >= $4::timestamptz
-        group by o.id,ros.id
-     ), raw_history as (
-       select oph.offer_id,oph.price,oph.observed_at,
-              (oph.stock_state in ('in_stock','low_stock') and (oph.stock_count is null or oph.stock_count>0)) in_stock
-         from offer_price_history oph
-        where oph.offer_id in (select id from eligible)
-          and oph.currency='CNY'
-          and oph.observed_at >= $4::timestamptz
-       union all
-       select prev.offer_id,prev.price,prev.observed_at,prev.in_stock
-         from eligible e
-         join lateral (
-           select oph.offer_id,oph.price,oph.observed_at,
-                  (oph.stock_state in ('in_stock','low_stock') and (oph.stock_count is null or oph.stock_count>0)) in_stock
-             from offer_price_history oph
-            where oph.offer_id=e.id and oph.currency='CNY' and oph.observed_at < $4::timestamptz
-            order by oph.observed_at desc
-            limit 1
-         ) prev on true
-     ), history as materialized (
-       select offer_id,price,observed_at,in_stock,
-              lead(observed_at) over (partition by offer_id order by observed_at) next_at
-         from raw_history
-     ), listed as (
-       select d.day::date as day,e.offer_mode,e.title_key,h.price,e.comparable
-         from history h
-         join eligible e on e.id=h.offer_id
-         cross join lateral generate_series(
-           greatest((h.observed_at at time zone 'Asia/Shanghai')::date,$3::date)::timestamp,
-           (case when coalesce(h.next_at,e.seen_until)>now() then $2::date
-                 else least((coalesce(h.next_at,e.seen_until) at time zone 'Asia/Shanghai')::date - 1,$2::date) end)::timestamp,
-           interval '1 day') d(day)
-        where h.in_stock
-          and coalesce(h.next_at,e.seen_until) >= $4::timestamptz
-        group by d.day,e.offer_mode,e.title_key,h.price,e.comparable
-     )
-     select day::text as day,offer_mode,
-            count(*) filter (where comparable)::int compared,
-            (percentile_cont(0.5) within group (order by price) filter (where comparable))::text median,
-            count(*)::int compared_all,
-            (percentile_cont(0.5) within group (order by price))::text median_all
-       from listed group by day,offer_mode order by day,offer_mode`,
-    params,
-  );
+        where ros.id = any($1::uuid[])`,
+      params,
+    );
+    for (const row of snapRows) {
+      const existing = snapshotInfo.get(row.id);
+      if (existing) existing.comparable = existing.comparable || row.comparable;
+      else snapshotInfo.set(row.id, { titleKey: Number(row.title_key), comparable: Boolean(row.comparable) });
+    }
+  }
+
+  // Step 3: aggregate 30-day history one delivery mode at a time. Each mode is independent in
+  // buildTrendSeries, keeping every individual statement small and avoiding multi-mode disk spills.
+  const rows: TrendRow[] = [];
+  for (const [mode, modeOffers] of activeModes) {
+    const ids: string[] = [];
+    const seenUntils: string[] = [];
+    const titleKeys: number[] = [];
+    const comparables: boolean[] = [];
+    for (const offer of modeOffers) {
+      const info = snapshotInfo.get(offer.latest_raw_snapshot_id);
+      if (!info) continue;
+      ids.push(offer.id);
+      seenUntils.push(offer.seen_until);
+      titleKeys.push(info.titleKey);
+      comparables.push(info.comparable);
+    }
+    if (ids.length < MIN_COMPARABLE_OFFERS) continue;
+
+    const modeRows = await read<TrendRow>(
+      `with eligible as materialized (
+         select e.id, e.seen_until, e.title_key, e.comparable
+           from unnest($1::uuid[], $2::timestamptz[], $3::int4[], $4::boolean[])
+                as e(id, seen_until, title_key, comparable)
+       ), raw_history as (
+         select oph.offer_id, oph.price, oph.observed_at,
+                (oph.stock_state in ('in_stock','low_stock') and (oph.stock_count is null or oph.stock_count>0)) in_stock
+           from offer_price_history oph
+          where oph.offer_id in (select id from eligible)
+            and oph.currency='CNY'
+            and oph.observed_at >= $7::timestamptz
+         union all
+         select prev.offer_id, prev.price, prev.observed_at, prev.in_stock
+           from eligible e
+           join lateral (
+             select oph.offer_id, oph.price, oph.observed_at,
+                    (oph.stock_state in ('in_stock','low_stock') and (oph.stock_count is null or oph.stock_count>0)) in_stock
+               from offer_price_history oph
+              where oph.offer_id=e.id and oph.currency='CNY' and oph.observed_at < $7::timestamptz
+              order by oph.observed_at desc
+              limit 1
+           ) prev on true
+       ), history as materialized (
+         select offer_id, price, observed_at, in_stock,
+                lead(observed_at) over (partition by offer_id order by observed_at) next_at
+           from raw_history
+       ), listed as (
+         select d.day::date as day, e.title_key, h.price, e.comparable
+           from history h
+           join eligible e on e.id=h.offer_id
+           cross join lateral generate_series(
+             greatest((h.observed_at at time zone 'Asia/Shanghai')::date, $6::date)::timestamp,
+             (case when coalesce(h.next_at, e.seen_until) > now() then $5::date
+                   else least((coalesce(h.next_at, e.seen_until) at time zone 'Asia/Shanghai')::date - 1, $5::date) end)::timestamp,
+             interval '1 day') d(day)
+          where h.in_stock
+            and coalesce(h.next_at, e.seen_until) >= $7::timestamptz
+          group by d.day, e.title_key, h.price, e.comparable
+       )
+       select day::text as day,
+              $8::text as offer_mode,
+              count(*) filter (where comparable)::int compared,
+              (percentile_cont(0.5) within group (order by price) filter (where comparable))::text median,
+              count(*)::int compared_all,
+              (percentile_cont(0.5) within group (order by price))::text median_all
+         from listed group by day order by day`,
+      [ids, seenUntils, titleKeys, comparables, today, firstDay, firstDayIso, mode],
+    );
+    rows.push(...modeRows);
+  }
+
   return buildTrendSeries(rows, monthly);
 }
 
 export async function loadProductPriceTrend(productId: string, monthly: boolean, read?: typeof query): Promise<ProductPriceTrend> {
   if (read) return runProductPriceTrendQuery(productId, monthly, read);
-  // Use a single repeatable-read connection with jit=off and max_parallel_workers_per_gather=0
-  // so cold builds do not pay ~1.1 s of LLVM JIT overhead or take CPUs from live page requests.
-  return withReadSnapshot(snapshot => runProductPriceTrendQuery(productId, monthly, snapshot));
+  // Use a single repeatable-read connection with jit=off, max_parallel_workers_per_gather=0,
+  // and 24MB work_mem so chunked snapshot lookups and per-mode history aggregations avoid
+  // LLVM JIT overhead, temp disk spills, and statement timeouts.
+  return withReadSnapshot(async snapshot => {
+    await snapshot("set local work_mem = '24MB'");
+    return runProductPriceTrendQuery(productId, monthly, snapshot);
+  });
 }
 
 const FAILURE_COOLDOWN_MS = 60_000;
@@ -192,14 +273,19 @@ export async function getProductPriceTrend(productId: string, monthly: boolean):
   const cooldownUntil = trendCooldown.get(key);
   if (cooldownUntil && Date.now() < cooldownUntil) return null;
   try {
-    const result = await trendCache.get(key, () => loadProductPriceTrend(productId, monthly));
-    trendCooldown.delete(key);
-    return result;
+    return await trendCache.get(key, async () => {
+      try {
+        const result = await loadProductPriceTrend(productId, monthly);
+        trendCooldown.delete(key);
+        return result;
+      } catch (error) {
+        trendCooldown.set(key, Date.now() + FAILURE_COOLDOWN_MS);
+        console.error("product_price_trend_failed", { productId, monthly }, error);
+        throw error;
+      }
+    });
   } catch (error) {
-    if (!(error instanceof AsyncCacheCapacityError)) {
-      trendCooldown.set(key, Date.now() + FAILURE_COOLDOWN_MS);
-      console.error("product_price_trend_failed", error);
-    }
+    if (error instanceof AsyncCacheCapacityError) return null;
     return null;
   }
 }
