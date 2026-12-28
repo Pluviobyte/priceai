@@ -266,6 +266,7 @@ export const crawlRuns = pgTable(
   },
   (table) => [
     index("crawl_runs_source_created_idx").on(table.sourceId, table.createdAt),
+    index("crawl_runs_created_at_idx").on(table.createdAt),
     index("crawl_runs_status_idx").on(table.status),
   ],
 );
@@ -547,6 +548,7 @@ export const offers = pgTable(
       table.availabilityState,
       table.price,
     ),
+    index("offers_latest_raw_snapshot_idx").on(table.latestRawSnapshotId),
   ],
 );
 
@@ -585,11 +587,8 @@ export const publishedOfferSnapshots = pgTable(
       table.sourceId,
       table.sourceItemId,
     ),
-    index("published_offer_snapshot_generation_rank_idx").on(
-      table.publishGenerationId,
-      table.canonicalProductId,
-      table.availabilityState,
-      table.price,
+    index("published_offer_snapshots_raw_snapshot_idx").on(
+      table.latestRawSnapshotId,
     ),
   ],
 );

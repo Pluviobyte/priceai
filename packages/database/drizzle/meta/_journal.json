@@ -218,6 +218,13 @@
       "when": 1798428152134,
       "tag": "0030_source_refresh_priority",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798440739089,
+      "tag": "0031_raw_snapshot_retention_indexes",
+      "breakpoints": true
     }
   ]
 }

@@ -24,6 +24,10 @@ export interface WorkerConfig {
   snapshotRetentionCheckpointDays: number;
   /** Snapshot rows deleted per retention run; a run starts every minute while a backlog remains. */
   snapshotRetentionRunRows: number;
+  /** Channel worker: delete unreferenced raw_offer_snapshots older than rawSnapshotRetentionDays. */
+  rawSnapshotRetentionEnabled: boolean;
+  rawSnapshotRetentionDays: number;
+  rawSnapshotRetentionRunRows: number;
   /** Channel worker: age after which a source quality profile is recomputed. */
   qualityProfileMaxAgeMs: number;
   /** Master switch for automatic source discovery and vetting. */
@@ -82,6 +86,9 @@ export function readWorkerConfig(
     snapshotRetentionDenseHours: Math.max(1, positiveNumber(env.SNAPSHOT_RETENTION_DENSE_HOURS, 48)),
     snapshotRetentionCheckpointDays: Math.max(2, Math.floor(positiveNumber(env.SNAPSHOT_RETENTION_CHECKPOINT_DAYS, 3_650))),
     snapshotRetentionRunRows: Math.min(200_000, Math.max(1_000, Math.floor(positiveNumber(env.SNAPSHOT_RETENTION_RUN_ROWS, 10_000)))),
+    rawSnapshotRetentionEnabled: (env.RAW_SNAPSHOT_RETENTION_ENABLED ?? "true").toLowerCase() !== "false",
+    rawSnapshotRetentionDays: Math.max(2, Math.floor(positiveNumber(env.RAW_SNAPSHOT_RETENTION_DAYS, 7))),
+    rawSnapshotRetentionRunRows: Math.min(100_000, Math.max(500, Math.floor(positiveNumber(env.RAW_SNAPSHOT_RETENTION_RUN_ROWS, 10_000)))),
     qualityProfileMaxAgeMs: positiveNumber(env.QUALITY_PROFILE_MAX_AGE_MS, 7 * 24 * 60 * 60 * 1_000),
     sourceDiscoveryEnabled: (env.SOURCE_DISCOVERY_ENABLED ?? "true").toLowerCase() !== "false",
     linkDiscoveryEnabled: (env.LINK_DISCOVERY_ENABLED ?? "true").toLowerCase() !== "false",

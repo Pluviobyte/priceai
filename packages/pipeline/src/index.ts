@@ -12,6 +12,7 @@ export * from "./generations.js";
 export * from "./hot-sources.js";
 export * from "./onboarding.js";
 export * from "./publish.js";
+export * from "./raw-snapshot-retention.js";
 export * from "./quality.js";
 export * from "./review.js";
 export * from "./scheduler.js";

@@ -3,6 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { setTimeout } from "node:timers/promises";
 import { S3JsonObjectStore } from "@price-radar/object-storage";
 import { pruneExpiredSnapshots } from "@price-radar/pipeline/snapshot-retention";
+import { pruneExpiredRawSnapshots } from "@price-radar/pipeline/raw-snapshot-retention";
 import { runChannelCycle } from "./channel-cycle.js";
 import { readWorkerConfig } from "./config.js";
 import { createCollectorRegistry } from "./registry.js";
@@ -41,19 +42,31 @@ console.log(JSON.stringify({ event: "channel_worker_started", tickMs: config.cha
  * take the publication lock; marking the next versions does, briefly, and gives way when busy.
  */
 const retention = (async () => {
-  if (!config.snapshotRetentionEnabled) return;
+  if (!config.snapshotRetentionEnabled && !config.rawSnapshotRetentionEnabled) return;
   let waitMs = 120_000;
   while (!stopping) {
     await setTimeout(waitMs, undefined, { signal: idle.signal }).catch(() => undefined);
     if (stopping) break;
+    let hasBacklog = false;
     try {
-      const result = await pruneExpiredSnapshots(database.db, {
-        denseHours: config.snapshotRetentionDenseHours,
-        checkpointDays: config.snapshotRetentionCheckpointDays,
-        maxRows: config.snapshotRetentionRunRows,
-      });
-      if (result.deletedRows || result.prunedGenerations) console.log(JSON.stringify({ event: "snapshot_retention", ...result }));
-      waitMs = result.remainingGenerations > 0 || result.busy ? 20_000 : 15 * 60_000;
+      if (config.snapshotRetentionEnabled) {
+        const result = await pruneExpiredSnapshots(database.db, {
+          denseHours: config.snapshotRetentionDenseHours,
+          checkpointDays: config.snapshotRetentionCheckpointDays,
+          maxRows: config.snapshotRetentionRunRows,
+        });
+        if (result.deletedRows || result.prunedGenerations) console.log(JSON.stringify({ event: "snapshot_retention", ...result }));
+        if (result.remainingGenerations > 0 || result.busy) hasBacklog = true;
+      }
+      if (config.rawSnapshotRetentionEnabled && !stopping) {
+        const rawResult = await pruneExpiredRawSnapshots(database.db, {
+          retainDays: config.rawSnapshotRetentionDays,
+          maxRows: config.rawSnapshotRetentionRunRows,
+        });
+        if (rawResult.deletedRows) console.log(JSON.stringify({ event: "raw_snapshot_retention", ...rawResult }));
+        if (rawResult.moreRemaining) hasBacklog = true;
+      }
+      waitMs = hasBacklog ? 20_000 : 15 * 60_000;
     } catch (error) {
       waitMs = 5 * 60_000;
       if (!stopping) console.error(JSON.stringify({ event: "snapshot_retention_failed", error: error instanceof Error ? error.message : String(error) }));
