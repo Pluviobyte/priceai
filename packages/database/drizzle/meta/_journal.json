@@ -225,6 +225,13 @@
       "when": 1798440739089,
       "tag": "0031_raw_snapshot_retention_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798442886120,
+      "tag": "0032_semantic_duplicate_right_snapshot_idx",
+      "breakpoints": true
     }
   ]
 }

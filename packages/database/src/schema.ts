@@ -1154,6 +1154,7 @@ export const semanticDuplicateCandidates = pgTable(
   },
   (table) => [
     uniqueIndex("semantic_duplicate_pair_uidx").on(table.leftSnapshotId, table.rightSnapshotId),
+    index("semantic_duplicate_candidates_right_snapshot_idx").on(table.rightSnapshotId),
     index("semantic_duplicate_status_idx").on(table.status, table.score),
   ],
 );
