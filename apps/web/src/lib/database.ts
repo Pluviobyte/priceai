@@ -5,7 +5,7 @@ const numberFromEnvironment = (name: string, fallback: number, minimum: number, 
   return Number.isFinite(parsed) ? Math.min(maximum, Math.max(minimum, Math.floor(parsed))) : fallback;
 };
 
-const poolMax = numberFromEnvironment("WEB_DATABASE_POOL_MAX", 6, 1, 10);
+const poolMax = numberFromEnvironment("WEB_DATABASE_POOL_MAX", 10, 1, 16);
 const statementTimeoutMs = numberFromEnvironment("WEB_DATABASE_STATEMENT_TIMEOUT_MS", 10_000, 1_000, 30_000);
 
 interface QueryMetrics {

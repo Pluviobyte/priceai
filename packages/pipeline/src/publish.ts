@@ -56,8 +56,30 @@ export interface PublishResult {
 const PUBLISH_CHUNK_ROWS = 2_000;
 
 type PublishTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
-type CurrentOffer = Pick<typeof offers.$inferSelect, "id" | "sourceId" | "sourceItemId" | "price" | "stockCount" | "stockState">;
+type CurrentOffer = Pick<
+  typeof offers.$inferSelect,
+  | "id"
+  | "sourceId"
+  | "sourceItemId"
+  | "canonicalProductId"
+  | "latestRawSnapshotId"
+  | "price"
+  | "currency"
+  | "stockCount"
+  | "stockState"
+  | "availabilityState"
+  | "freshnessState"
+  | "riskFacts"
+  | "offerMode"
+  | "productUrl"
+  | "offerVerifiedAt"
+  | "classificationConfidence"
+  | "quarantineReason"
+  | "publishGenerationId"
+>;
 type OfferValues = typeof offers.$inferInsert;
+
+const OFFER_WRITE_CHUNK = 500;
 
 /** The live-offer write for one classified item, detached from its raw row. */
 interface LiveOfferWrite {
@@ -82,78 +104,137 @@ interface LiveOfferWrite {
   existing: CurrentOffer | undefined;
 }
 
-async function writeLiveOffer(tx: PublishTransaction, write: LiveOfferWrite, targetGenerationId: string, now: Date): Promise<void> {
-  const [publishedOffer] = await tx
-    .insert(offers)
-    .values({
-      sourceId: write.sourceId,
-      sourceItemId: write.sourceItemId,
-      canonicalProductId: write.canonicalProductId,
-      latestRawSnapshotId: write.rawId,
-      price: write.price,
-      currency: write.currency,
-      ...(write.stockCount !== undefined ? { stockCount: write.stockCount } : {}),
-      stockState: write.stockState,
-      availabilityState: write.availabilityState,
-      freshnessState: write.freshnessState,
-      riskFacts: write.riskFacts,
-      offerMode: write.offerMode,
-      productUrl: write.productUrl,
-      lastSeenAt: write.capturedAt,
-      offerVerifiedAt: write.capturedAt,
-      lastCheckedAt: write.capturedAt,
-      classificationConfidence: write.classificationConfidence,
-      quarantineReason: write.quarantineReason,
-      publishGenerationId: targetGenerationId,
-    })
-    .onConflictDoUpdate({
-      target: [offers.sourceId, offers.sourceItemId],
-      set: {
-        canonicalProductId: write.canonicalProductId,
-        latestRawSnapshotId: write.rawId,
-        price: write.price,
-        currency: write.currency,
-        stockCount: write.stockCount ?? null,
-        stockState: write.stockState,
-        availabilityState: write.availabilityState,
-        freshnessState: write.freshnessState,
-        riskFacts: write.riskFacts,
-        offerMode: write.offerMode,
-        productUrl: write.productUrl,
-        lastSeenAt: write.capturedAt,
-        offerVerifiedAt: write.capturedAt,
-        lastCheckedAt: write.capturedAt,
-        classificationConfidence: write.classificationConfidence,
-        quarantineReason: write.quarantineReason,
-        publishGenerationId: targetGenerationId,
-        updatedAt: now,
-      },
-    })
-    .returning({ id: offers.id });
-  if (!publishedOffer) throw new Error("offer_upsert_failed");
-  if (write.hasAnomalies) {
-    await tx
-      .update(offerAnomalies)
-      .set({ offerId: publishedOffer.id })
-      .where(and(eq(offerAnomalies.rawOfferSnapshotId, write.rawId), sql`${offerAnomalies.offerId} is distinct from ${publishedOffer.id}::uuid`));
+function isUnchangedLiveOffer(existing: CurrentOffer | undefined, write: LiveOfferWrite, targetGenerationId: string): existing is CurrentOffer {
+  if (!existing) return false;
+  return (
+    existing.publishGenerationId === targetGenerationId &&
+    existing.canonicalProductId === write.canonicalProductId &&
+    existing.latestRawSnapshotId === write.rawId &&
+    existing.price === write.price &&
+    existing.currency === write.currency &&
+    existing.stockCount === (write.stockCount ?? null) &&
+    existing.stockState === write.stockState &&
+    existing.availabilityState === write.availabilityState &&
+    existing.freshnessState === write.freshnessState &&
+    existing.offerMode === write.offerMode &&
+    existing.productUrl === write.productUrl &&
+    existing.offerVerifiedAt?.getTime() === write.capturedAt.getTime() &&
+    Number(existing.classificationConfidence) === Number(write.classificationConfidence) &&
+    existing.quarantineReason === write.quarantineReason &&
+    isDeepStrictEqual(existing.riskFacts, write.riskFacts)
+  );
+}
+
+async function writeLiveOffers(
+  tx: PublishTransaction,
+  writes: readonly LiveOfferWrite[],
+  targetGenerationId: string,
+  now: Date,
+): Promise<void> {
+  const toUpsert: LiveOfferWrite[] = [];
+  const anomalyLinks: Array<{ rawId: string; offerId: string }> = [];
+  const historyRows: Array<typeof offerPriceHistory.$inferInsert> = [];
+
+  for (const write of writes) {
+    if (isUnchangedLiveOffer(write.existing, write, targetGenerationId)) {
+      if (write.hasAnomalies) anomalyLinks.push({ rawId: write.rawId, offerId: write.existing.id });
+      continue;
+    }
+    toUpsert.push(write);
   }
 
-  const existing = write.existing;
-  const changed =
-    !existing ||
-    existing.price !== write.price ||
-    existing.stockCount !== (write.stockCount ?? null) ||
-    existing.stockState !== write.stockState;
-  if (changed) {
-    await tx.insert(offerPriceHistory).values({
-      offerId: publishedOffer.id,
-      price: write.price,
-      currency: write.currency,
-      ...(write.stockCount !== undefined ? { stockCount: write.stockCount } : {}),
-      stockState: write.stockState,
-      observedAt: now,
-      crawlRunId: write.crawlRunId,
-    });
+  for (let offset = 0; offset < toUpsert.length; offset += OFFER_WRITE_CHUNK) {
+    const batch = toUpsert.slice(offset, offset + OFFER_WRITE_CHUNK);
+    const upserted = await tx
+      .insert(offers)
+      .values(
+        batch.map((write) => ({
+          sourceId: write.sourceId,
+          sourceItemId: write.sourceItemId,
+          canonicalProductId: write.canonicalProductId,
+          latestRawSnapshotId: write.rawId,
+          price: write.price,
+          currency: write.currency,
+          stockCount: write.stockCount ?? null,
+          stockState: write.stockState,
+          availabilityState: write.availabilityState,
+          freshnessState: write.freshnessState,
+          riskFacts: write.riskFacts,
+          offerMode: write.offerMode,
+          productUrl: write.productUrl,
+          lastSeenAt: write.capturedAt,
+          offerVerifiedAt: write.capturedAt,
+          lastCheckedAt: write.capturedAt,
+          classificationConfidence: write.classificationConfidence,
+          quarantineReason: write.quarantineReason,
+          publishGenerationId: targetGenerationId,
+          updatedAt: now,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: [offers.sourceId, offers.sourceItemId],
+        set: {
+          canonicalProductId: sql`excluded.canonical_product_id`,
+          latestRawSnapshotId: sql`excluded.latest_raw_snapshot_id`,
+          price: sql`excluded.price`,
+          currency: sql`excluded.currency`,
+          stockCount: sql`excluded.stock_count`,
+          stockState: sql`excluded.stock_state`,
+          availabilityState: sql`excluded.availability_state`,
+          freshnessState: sql`excluded.freshness_state`,
+          riskFacts: sql`excluded.risk_facts`,
+          offerMode: sql`excluded.offer_mode`,
+          productUrl: sql`excluded.product_url`,
+          lastSeenAt: sql`excluded.last_seen_at`,
+          offerVerifiedAt: sql`excluded.offer_verified_at`,
+          lastCheckedAt: sql`excluded.last_checked_at`,
+          classificationConfidence: sql`excluded.classification_confidence`,
+          quarantineReason: sql`excluded.quarantine_reason`,
+          publishGenerationId: sql`excluded.publish_generation_id`,
+          updatedAt: sql`excluded.updated_at`,
+        },
+      })
+      .returning({ id: offers.id, sourceId: offers.sourceId, sourceItemId: offers.sourceItemId });
+
+    const idByKey = new Map(upserted.map((row) => [JSON.stringify([row.sourceId, row.sourceItemId]), row.id]));
+    for (const write of batch) {
+      const offerId = idByKey.get(JSON.stringify([write.sourceId, write.sourceItemId]));
+      if (!offerId) throw new Error("offer_upsert_failed");
+      if (write.hasAnomalies) anomalyLinks.push({ rawId: write.rawId, offerId });
+      const existing = write.existing;
+      const changed =
+        !existing ||
+        existing.price !== write.price ||
+        existing.stockCount !== (write.stockCount ?? null) ||
+        existing.stockState !== write.stockState;
+      if (changed) {
+        historyRows.push({
+          offerId,
+          price: write.price,
+          currency: write.currency,
+          ...(write.stockCount !== undefined ? { stockCount: write.stockCount } : {}),
+          stockState: write.stockState,
+          observedAt: now,
+          crawlRunId: write.crawlRunId,
+        });
+      }
+    }
+  }
+
+  for (let offset = 0; offset < anomalyLinks.length; offset += OFFER_WRITE_CHUNK) {
+    const batch = anomalyLinks.slice(offset, offset + OFFER_WRITE_CHUNK);
+    await tx.execute(sql`
+      update offer_anomalies a
+      set offer_id = v.offer_id
+      from jsonb_to_recordset(${JSON.stringify(batch.map((item) => ({ raw_id: item.rawId, offer_id: item.offerId })))}::jsonb)
+        as v(raw_id uuid, offer_id uuid)
+      where a.raw_offer_snapshot_id = v.raw_id
+        and a.offer_id is distinct from v.offer_id
+    `);
+  }
+
+  for (let offset = 0; offset < historyRows.length; offset += OFFER_WRITE_CHUNK) {
+    await tx.insert(offerPriceHistory).values(historyRows.slice(offset, offset + OFFER_WRITE_CHUNK));
   }
 }
 
@@ -241,9 +322,26 @@ export async function publishLatestSnapshots(
       `);
     }
     // Read current rows once; a publication otherwise performs one lookup per item.
-    const currentOffers = await tx.select({id:offers.id,sourceId:offers.sourceId,
-      sourceItemId:offers.sourceItemId,price:offers.price,stockCount:offers.stockCount,
-      stockState:offers.stockState}).from(offers);
+    const currentOffers = await tx.select({
+      id: offers.id,
+      sourceId: offers.sourceId,
+      sourceItemId: offers.sourceItemId,
+      canonicalProductId: offers.canonicalProductId,
+      latestRawSnapshotId: offers.latestRawSnapshotId,
+      price: offers.price,
+      currency: offers.currency,
+      stockCount: offers.stockCount,
+      stockState: offers.stockState,
+      availabilityState: offers.availabilityState,
+      freshnessState: offers.freshnessState,
+      riskFacts: offers.riskFacts,
+      offerMode: offers.offerMode,
+      productUrl: offers.productUrl,
+      offerVerifiedAt: offers.offerVerifiedAt,
+      classificationConfidence: offers.classificationConfidence,
+      quarantineReason: offers.quarantineReason,
+      publishGenerationId: offers.publishGenerationId,
+    }).from(offers);
     const existingOffers = new Map(currentOffers.map(offer => [JSON.stringify([offer.sourceId,offer.sourceItemId]),offer]));
     const productIds = new Set<string>();
     const sourceIds = new Set<string>();
@@ -463,7 +561,7 @@ export async function publishLatestSnapshots(
         where publish_generation_id=${previous.id}::uuid and id not in
           (select value::uuid from jsonb_array_elements_text(${JSON.stringify(retainedLiveIds)}::jsonb))`);
     }
-    for (const write of liveOfferWrites) await writeLiveOffer(tx, write, generation.id, now);
+    await writeLiveOffers(tx, liveOfferWrites, generation.id, now);
     if (reuseSnapshot && previous) {
       await tx.update(publicationChannels).set({updatedAt:now}).where(eq(publicationChannels.channel,channel));
       return { generationId: previous.id, previousGenerationId: previous.previousGenerationId,
