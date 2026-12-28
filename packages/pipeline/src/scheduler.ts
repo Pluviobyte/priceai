@@ -25,7 +25,7 @@ export async function findDueSources(
         or(isNull(sources.nextRunAt), lte(sources.nextRunAt, now)),
       ),
     )
-    .orderBy(sql`${sources.lastSuccessAt} asc nulls first`, sql`${sources.nextRunAt} asc nulls first`, asc(sources.id))
+    .orderBy(sql`${sources.refreshPriority} desc`, sql`${sources.lastSuccessAt} asc nulls first`, sql`${sources.nextRunAt} asc nulls first`, asc(sources.id))
     .limit(limit);
 }
 
@@ -73,14 +73,15 @@ export async function findVettableCandidates(
 }
 
 export interface ChannelWork extends Record<string,unknown> {id:string;kind:'crawl'|'vet';platform:string;url:string}
-/** Pull one eligible job while excluding platforms already occupied by this dispatcher. */
+/** Pull one eligible job while excluding platforms already occupied by this dispatcher.
+ * Due sources holding a published lowest price (refresh_priority) go before the backlog. */
 export async function findChannelWork(db: Database, busyPlatforms: readonly string[], allowVetting = true): Promise<ChannelWork | undefined> {
   const sourceKey=platformKeySql(sql`s.canonical_entry_url`), candidateKey=platformKeySql(sql`c.candidate_url`);
   const free=(key: ReturnType<typeof platformKeySql>)=>busyPlatforms.length
     ? sql`${key} not in (${sql.join(busyPlatforms.map(k=>sql`${k}`),sql`,`)})` : sql`true`;
   const {rows}=await db.execute<ChannelWork>(sql`with work as (
     select s.id,'crawl' as kind,${sourceKey} as platform,s.canonical_entry_url as url,
-      0 as priority,0 as candidate_priority,s.last_success_at as age from sources s
+      -s.refresh_priority as priority,0 as candidate_priority,s.last_success_at as age from sources s
       where s.enabled and s.collector_kind<>'browser' and (s.next_run_at is null or s.next_run_at<=now())
         and ${free(sourceKey)} and ${platformAvailableSql(sourceKey)}
     union all

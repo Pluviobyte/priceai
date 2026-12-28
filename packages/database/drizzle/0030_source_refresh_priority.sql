@@ -1,0 +1,1 @@
+ALTER TABLE "sources" ADD COLUMN "refresh_priority" integer DEFAULT 0 NOT NULL;

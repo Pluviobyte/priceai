@@ -6,7 +6,7 @@ import type { CollectorRegistry } from '@price-radar/collector-sdk';
 import { crawlSource, vetCandidate, prepareVettingQueue, findChannelWork, recoverClearedPlatformCandidates,
   recoverAdmissionCandidates, recoverGrowthCandidates, measureCatalogGrowth, publishLatestSnapshots, seedCanonicalProducts,
   storePublicGenerationSnapshot, evaluatePriceAlerts, refreshSourceQualityProfiles,
-  repairShopApiEntryUrls } from '@price-radar/pipeline';
+  repairShopApiEntryUrls, prioritizeHotSources, hotSourceOptionsFromEnv } from '@price-radar/pipeline';
 import type { WorkerConfig } from './config.js';
 import type { ChannelCycleOptions } from './channel-cycle.js';
 import { dispatchContinuously, IncrementalPublisher } from './channel-execution.js';
@@ -38,6 +38,9 @@ export async function runContinuousChannelWork(db:Database,registry:CollectorReg
       const admission=await recoverAdmissionCandidates(db,100);
       if(admission.requeued)log({event:'admission_candidates_requeued',...admission});
     }
+    const hot=hotSourceOptionsFromEnv();
+    if(hot.enabled){const result=await prioritizeHotSources(db,hot);log({event:'hot_sources_prioritized',...result});}
+    else await db.execute(sql`update sources set refresh_priority=0 where refresh_priority<>0`);
     const growth=await measureCatalogGrowth(db);log({event:'catalog_growth',...growth});
     log({event:'channel_progress',...totals});
     await db.execute(sql`insert into system_metric_samples(service,metric,value,unit,labels)

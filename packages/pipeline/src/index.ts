@@ -9,6 +9,7 @@ export * from "./discovery-links.js";
 export * from "./discovery-telegram.js";
 export * from "./discovery-github.js";
 export * from "./generations.js";
+export * from "./hot-sources.js";
 export * from "./onboarding.js";
 export * from "./publish.js";
 export * from "./quality.js";

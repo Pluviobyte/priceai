@@ -168,6 +168,8 @@ export const sources = pgTable(
     expectedProductCount: integer("expected_product_count"),
     latestCompleteRunId: uuid("latest_complete_run_id"),
     nextRunAt: timestamp("next_run_at", { withTimezone: true }),
+    /** 1 while the source holds a published lowest price; due hot sources are crawled first. */
+    refreshPriority: integer("refresh_priority").notNull().default(0),
     createdAt,
     updatedAt,
   },
