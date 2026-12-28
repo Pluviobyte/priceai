@@ -90,26 +90,48 @@ export async function loadProductPriceTrend(productId: string, monthly: boolean,
   // instead compared nine million pairs for ChatGPT Plus and took 8.7 s; this form takes about
   // 3.2 s for that product (16,000 offers, 328,000 history rows) and about a second for the rest.
   const rows = await read<TrendRow>(
-    `with eligible as materialized (
+    `with bounds as (
+       select (now() at time zone 'Asia/Shanghai')::date today,
+              (now() at time zone 'Asia/Shanghai')::date - ($2::int - 1) first_day,
+              ((now() at time zone 'Asia/Shanghai')::date - ($2::int - 1))::timestamp at time zone 'Asia/Shanghai' first_day_ts
+     ), eligible as materialized (
        select o.id,o.offer_mode,
               greatest(o.last_seen_at,coalesce(o.offer_verified_at,o.last_seen_at)) + interval '24 hours' seen_until,
               hashtext(btrim(ros.raw_title)) title_key,
               coalesce(bool_or(oa.duration_days between $3 and $4),false) and btrim(ros.raw_title) !~* $5 comparable
          from offers o
+         cross join bounds b
          join raw_offer_snapshots ros on ros.id=o.latest_raw_snapshot_id
          left join offer_matches om on om.raw_offer_snapshot_id=ros.id
          left join offer_attributes oa on oa.offer_match_id=om.id
-        where o.canonical_product_id=$1 and o.availability_state<>'quarantined'
+        where o.canonical_product_id=$1
+          and o.availability_state<>'quarantined'
+          and greatest(o.last_seen_at,coalesce(o.offer_verified_at,o.last_seen_at)) + interval '24 hours' >= b.first_day_ts
         group by o.id,ros.id
-     ), history as materialized (
+     ), raw_history as (
        select oph.offer_id,oph.price,oph.observed_at,
-              (oph.stock_state in ('in_stock','low_stock') and (oph.stock_count is null or oph.stock_count>0)) in_stock,
-              lead(oph.observed_at) over (partition by oph.offer_id order by oph.observed_at) next_at
+              (oph.stock_state in ('in_stock','low_stock') and (oph.stock_count is null or oph.stock_count>0)) in_stock
          from offer_price_history oph
-        where oph.offer_id=any(array(select id from eligible)) and oph.currency='CNY'
-     ), bounds as (
-       select (now() at time zone 'Asia/Shanghai')::date today,
-              (now() at time zone 'Asia/Shanghai')::date - ($2::int - 1) first_day
+         cross join bounds b
+        where oph.offer_id in (select id from eligible)
+          and oph.currency='CNY'
+          and oph.observed_at >= b.first_day_ts
+       union all
+       select prev.offer_id,prev.price,prev.observed_at,prev.in_stock
+         from eligible e
+         cross join bounds b
+         join lateral (
+           select oph.offer_id,oph.price,oph.observed_at,
+                  (oph.stock_state in ('in_stock','low_stock') and (oph.stock_count is null or oph.stock_count>0)) in_stock
+             from offer_price_history oph
+            where oph.offer_id=e.id and oph.currency='CNY' and oph.observed_at < b.first_day_ts
+            order by oph.observed_at desc
+            limit 1
+         ) prev on true
+     ), history as materialized (
+       select offer_id,price,observed_at,in_stock,
+              lead(observed_at) over (partition by offer_id order by observed_at) next_at
+         from raw_history
      ), listed as (
        select d.day::date as day,e.offer_mode,e.title_key,h.price,e.comparable
          from history h
@@ -121,6 +143,7 @@ export async function loadProductPriceTrend(productId: string, monthly: boolean,
                  else least((coalesce(h.next_at,e.seen_until) at time zone 'Asia/Shanghai')::date - 1,b.today) end)::timestamp,
            interval '1 day') d(day)
         where h.in_stock
+          and coalesce(h.next_at,e.seen_until) >= b.first_day_ts
         group by d.day,e.offer_mode,e.title_key,h.price,e.comparable
      )
      select day::text as day,offer_mode,
