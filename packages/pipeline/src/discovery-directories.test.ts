@@ -24,6 +24,18 @@ test("AI号探 shops and CardNav packed sites parse into leads", () => {
   assert.equal(cardnav.length, 1);
   assert.equal(cardnav[0]?.url, "https://catfk.com/shop/YIXOQD2E");
   assert.equal(cardnav[0]?.nameHint, "AI小铺");
+  const cardnavV2 = parseCardnavShopProducts({
+    sites: {
+      columns: ["id", "slug", "name", "url", "platformName"],
+      rows: [
+        ["142385", "16688-aiso", "爱搜 AISO", "https://www.16688.com.cn/shop/AISO", "16688"],
+        ["bad", "no-url", "空店", "", "16688"],
+      ],
+    },
+  }, "https://cardnav.xyz/api/shop-merchants.json");
+  assert.equal(cardnavV2.length, 1);
+  assert.equal(cardnavV2[0]?.url, "https://www.16688.com.cn/shop/AISO");
+  assert.equal(cardnavV2[0]?.nameHint, "爱搜 AISO");
 });
 
 test("Aibijia offers contribute item links with the store name", () => {

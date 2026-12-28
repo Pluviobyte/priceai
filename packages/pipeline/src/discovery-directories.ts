@@ -71,10 +71,29 @@ export function parseAihaotanShops(payload: unknown, pageUrl: string): Candidate
   return leads;
 }
 
-/** CardNav `/api/shop-products.json`: packed arrays, `s` holds `[id, name, url, refreshedAt, score, sponsor]`. */
+/**
+ * CardNav `/api/shop-merchants.json` (since 2026-12): `{ sites: { columns, rows } }`
+ * plus legacy `/api/shop-products.json` packed `s` arrays `[id, name, url, ...]`.
+ */
 export function parseCardnavShopProducts(payload: unknown, pageUrl: string): CandidateLead[] {
-  const sites = isRecord(payload) && Array.isArray(payload.s) ? payload.s : [];
   const leads: CandidateLead[] = [];
+  if (isRecord(payload) && isRecord(payload.sites) && Array.isArray(payload.sites.rows)) {
+    const columns = Array.isArray(payload.sites.columns) ? payload.sites.columns : [];
+    const urlIndex = columns.indexOf("url");
+    const nameIndex = columns.indexOf("name");
+    for (const row of payload.sites.rows) {
+      if (!Array.isArray(row)) continue;
+      const url = (urlIndex >= 0 && typeof row[urlIndex] === "string" && /^https?:\/\//.test(row[urlIndex]))
+        ? row[urlIndex]
+        : row.find((value) => typeof value === "string" && /^https?:\/\//.test(value));
+      if (typeof url !== "string") continue;
+      const rawName = nameIndex >= 0 ? row[nameIndex] : row[1];
+      const nameHint = typeof rawName === "string" && rawName.trim() && rawName !== url ? rawName.trim() : undefined;
+      leads.push({ url, provider: "cardnav_shop_products", discoveryKind: "directory", discoveryUrl: pageUrl, ...(nameHint ? { nameHint } : {}) });
+    }
+    return leads;
+  }
+  const sites = isRecord(payload) && Array.isArray(payload.s) ? payload.s : [];
   for (const site of sites) {
     if (!Array.isArray(site)) continue;
     const url = site.find((value) => typeof value === "string" && /^https?:\/\//.test(value));
@@ -136,7 +155,9 @@ export const DIRECTORY_PROVIDERS: readonly DirectoryProvider[] = [
     label: "卡网大全 商家数据",
     homepage: "https://cardnav.xyz/shops",
     async fetchLeads(signal) {
-      const pageUrl = "https://cardnav.xyz/api/shop-products.json";
+      // CardNav replaced /api/shop-products.json (now 404) with /api/shop-merchants.json.
+      // Page 2+ triggers Cloudflare Managed Challenge from datacenter IPs, so only the public page 1 endpoint is fetched.
+      const pageUrl = "https://cardnav.xyz/api/shop-merchants.json";
       return parseCardnavShopProducts(await fetchJson(pageUrl, signal), pageUrl);
     },
   },
