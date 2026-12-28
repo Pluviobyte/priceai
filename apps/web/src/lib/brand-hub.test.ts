@@ -19,14 +19,24 @@ test("the hub answers the price of every tier by the name people search", () => 
   assert.equal(hubTitle(openai), "ChatGPT 会员价格对比：Go、Plus、Pro 各档官方价、代充价 | PriceAI");
   assert.equal(hubHeading(openai), "ChatGPT 会员价格：Go、Plus、Pro 各档多少钱");
   assert.match(hubDescription(openai, null), /^ChatGPT（GPT 会员）各档价格一览/);
+  const google = BRAND_HUBS.google!;
+  assert.equal(hubTitle(google), "Gemini 会员价格对比：Plus、Pro、Ultra 各档官方价、代充价 | PriceAI");
+  assert.equal(hubHeading(google), "Gemini 会员价格：Plus、Pro、Ultra 各档多少钱");
+  const anthropic = BRAND_HUBS.anthropic!;
+  assert.equal(hubTitle(anthropic), "Claude 会员价格对比：Pro、Max、Ultra 各档官方价、代充价 | PriceAI");
+  assert.equal(hubHeading(anthropic), "Claude 会员价格：Pro、Max、Ultra 各档多少钱");
 });
 
 test("a hub is found by its path in any case, other brands are not hubs", () => {
   assert.equal(brandHub("openai"), openai);
   assert.equal(brandHub("OpenAI"), openai);
+  assert.equal(brandHub("google"), BRAND_HUBS.google);
+  assert.equal(brandHub("Anthropic"), BRAND_HUBS.anthropic);
   assert.equal(brandHub("zzznotabrand"), null);
   assert.equal(brandHub("constructor"), null);
   assert.equal(brandHubPath(openai), "/brands/openai");
+  assert.equal(brandHubPath(BRAND_HUBS.google!), "/brands/google");
+  assert.equal(brandHubPath(BRAND_HUBS.anthropic!), "/brands/anthropic");
 });
 
 test("every tier points at an official plan that exists", () => {

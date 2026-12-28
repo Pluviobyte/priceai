@@ -61,6 +61,45 @@ export const BRAND_HUBS: Readonly<Record<string, BrandHub>> = {
     guide: { href: "/guides/chatgpt-subscription-options", label: "ChatGPT 怎么买：代充、成品号、Team 车位" },
     glossary: CHATGPT_LISTING_GLOSSARY,
   },
+  google: {
+    key: "google",
+    platform: "Gemini",
+    brand: "Google",
+    alias: "Google AI 会员",
+    tiers: [
+      { slug: "google-ai-plus", official: { vendor: "google", planCode: "google-ai-plus-monthly" }, name: "Google AI Plus", summary: "入门付费档，含 400 GB 云空间和基础 Gemini 付费额度。" },
+      { slug: "gemini-pro", official: { vendor: "google", planCode: "google-ai-pro-monthly" }, name: "Google AI Pro", summary: "最常见个人档（原 Gemini Advanced），含 5 TB 空间，也常叫 Gemini Pro。" },
+      { slug: "google-ai-ultra-5x", official: { vendor: "google", planCode: "google-ai-ultra-5x-monthly" }, name: "Google AI Ultra 5x", summary: "高配 5x 用量档，含 20 TB 云空间，适合高频调用高级模型与视频生成。" },
+      { slug: "google-ai-ultra", official: { vendor: "google", planCode: "google-ai-ultra-monthly" }, name: "Google AI Ultra 20x", summary: "最高配 20x 用量档，含 30 TB 云空间，面向重度专业与创作用户。" },
+    ],
+    choose: [
+      "轻度体验或顺带买云盘：Plus。",
+      "日常主力用 Gemini、NotebookLM 和编程辅助：Pro。",
+      "经常触发限额或重度用 Veo 视频生成：再看 Ultra 5x / 20x。",
+      "Google 官网各地区价差很大，先看官方地区价再对比卡网代充与成品号，注意区分学生/首月优惠号与常规月付。",
+    ],
+    officialNote: "各档云空间与模型额度以 Google One / Gemini 官方订阅页为准，官方价格页附各国家页面来源链接。",
+    guide: { href: "/guides/how-to-subscribe-ai-officially", label: "怎么自己官方订阅 AI 会员（Apple ID / Google Play / 官网）" },
+  },
+  anthropic: {
+    key: "anthropic",
+    platform: "Claude",
+    brand: "Anthropic",
+    alias: "Claude 会员",
+    tiers: [
+      { slug: "claude-pro", official: { vendor: "anthropic", planCode: "claude-pro-monthly" }, name: "Claude Pro", summary: "标准个人月付档，官网 $20/月，适合日常对话、写作与轻中度编程。" },
+      { slug: "claude-max-5x", official: { vendor: "anthropic", planCode: "claude-max-5x-monthly" }, name: "Claude Max 5x", summary: "Max $100/月档，官方标注 Pro 的 5 倍用量，适合高频 Claude Code 开发者。" },
+      { slug: "claude-max-20x", official: { vendor: "anthropic", planCode: "claude-max-20x-monthly" }, name: "Claude Ultra", summary: "原 Max 20x（$200/月），更高周额度且取消 5 小时窗口限制，适合全天重度编程。" },
+    ],
+    choose: [
+      "日常对话、文档与轻度写代码：Pro。",
+      "每天重度用 Claude Code、Pro 经常触顶：Max 5x。",
+      "不想受 5 小时窗口限制、全天高并发开发：Ultra（原 Max 20x）。",
+      "Claude 风控较严，长期写代码强烈建议官方直付或可靠渠道自己账号代充；成品号务必问清是否已接码、质保周期及封号赔付。",
+    ],
+    officialNote: "Claude 各档窗口限制与周额度以 Anthropic 官方定价页为准，官方价格页附来源链接。",
+    guide: { href: "/guides/are-ai-subscription-card-shops-reliable", label: "卡网靠谱吗：先看懂商品标题、质保和售后再下单" },
+  },
 };
 
 export function brandHub(key: string): BrandHub | null {
@@ -114,9 +153,15 @@ export function hubTitle(hub: BrandHub): string {
   return `${hub.platform} 会员价格对比：${tierList(hub)} 各档官方价、代充价 | PriceAI`;
 }
 
-/** "Go、Plus、Pro": the tier names without the brand, Pro's sizes folded into one. */
+function tierShortName(hub: BrandHub, tier: HubTier): string {
+  return tier.name
+    .replace(new RegExp(`^${hub.platform}\\s+`, "i"), "")
+    .replace(/^Google AI\s+/i, "");
+}
+
+/** "Go、Plus、Pro": the tier names without the brand, Pro/Ultra sizes folded into one. */
 function tierList(hub: BrandHub): string {
-  const names = hub.tiers.map(tier => tier.name.replace(`${hub.platform} `, "").split(" ")[0]!);
+  const names = hub.tiers.map(tier => tierShortName(hub, tier).split(" ")[0]!);
   return [...new Set(names)].join("、");
 }
 
@@ -128,7 +173,7 @@ export function hubSummary(hub: BrandHub, facts: ReadonlyMap<string, HubTierFact
     const official = tierFacts.usPrice ? `官网 ${tierFacts.usPrice}/月` : null;
     const recharge = tierFacts.recharge ? commonPriceRange(tierFacts.recharge) : null;
     const pieces = [official, recharge ? `代充常见 ${recharge}` : null].filter(Boolean);
-    return pieces.length ? [`${tier.name.replace(`${hub.platform} `, "")} ${pieces.join("，")}`] : [];
+    return pieces.length ? [`${tierShortName(hub, tier)} ${pieces.join("，")}`] : [];
   });
   return parts.length ? `${parts.slice(0, 3).join("；")}。` : "";
 }
