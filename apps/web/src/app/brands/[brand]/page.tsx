@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getProductSummaries, type PublicProductSummary } from "@/lib/public-catalog";
 import {
-  brandHub, brandHubPath, hubDeliveryCell, hubDescription, hubHeading, hubSummary, hubTierLandingHref, hubTierOffers, hubTierOfficialHref, hubTitle,
+  BRAND_HUBS, brandHub, brandHubPath, hubDeliveryCell, hubDescription, hubHeading, hubSummary, hubTierLandingHref, hubTierOffers, hubTierOfficialHref, hubTitle,
   isIndexableHub, yuan, type BrandHub, type HubTierFacts,
 } from "@/lib/brand-hub";
 import { getBrandHubFacts } from "@/lib/brand-hub-data";
@@ -167,6 +167,9 @@ async function BrandHubPage({ hub }: { hub: BrandHub }) {
       <h2>相关页面</h2>
       <nav>
         {hub.guide && <Link href={hub.guide.href}>{hub.guide.label}</Link>}
+        {Object.values(BRAND_HUBS).filter(other => other.key !== hub.key).map(other => (
+          <Link key={other.key} href={brandHubPath(other)}>{other.platform} 会员价格</Link>
+        ))}
         <Link href="/official-prices">各家官方订阅价格</Link>
         <Link href="/official-prices/regions">官方地区价横向对照</Link>
         <Link href="/channels">卡网订阅比价</Link>

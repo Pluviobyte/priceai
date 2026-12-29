@@ -25,6 +25,9 @@ test("the hub answers the price of every tier by the name people search", () => 
   const anthropic = BRAND_HUBS.anthropic!;
   assert.equal(hubTitle(anthropic), "Claude 会员价格对比：Pro、Max、Ultra 各档官方价、代充价 | PriceAI");
   assert.equal(hubHeading(anthropic), "Claude 会员价格：Pro、Max、Ultra 各档多少钱");
+  const xai = BRAND_HUBS.xai!;
+  assert.equal(hubTitle(xai), "Grok 会员价格对比：Plus、Premium、Super、Ultra 各档官方价、代充价 | PriceAI");
+  assert.equal(hubHeading(xai), "Grok 会员价格：Plus、Premium、Super、Ultra 各档多少钱");
 });
 
 test("a hub is found by its path in any case, other brands are not hubs", () => {
@@ -32,11 +35,13 @@ test("a hub is found by its path in any case, other brands are not hubs", () => 
   assert.equal(brandHub("OpenAI"), openai);
   assert.equal(brandHub("google"), BRAND_HUBS.google);
   assert.equal(brandHub("Anthropic"), BRAND_HUBS.anthropic);
+  assert.equal(brandHub("xAI"), BRAND_HUBS.xai);
   assert.equal(brandHub("zzznotabrand"), null);
   assert.equal(brandHub("constructor"), null);
   assert.equal(brandHubPath(openai), "/brands/openai");
   assert.equal(brandHubPath(BRAND_HUBS.google!), "/brands/google");
   assert.equal(brandHubPath(BRAND_HUBS.anthropic!), "/brands/anthropic");
+  assert.equal(brandHubPath(BRAND_HUBS.xai!), "/brands/xai");
 });
 
 test("every tier points at an official plan that exists", () => {
@@ -58,9 +63,11 @@ test("a delivery shows its common price only when enough offers compare", () => 
 test("only tiers with a landing page worth showing link to it", () => {
   const plus = openai.tiers.find(tier => tier.slug === "chatgpt-plus")!;
   const go = openai.tiers.find(tier => tier.slug === "chatgpt-go")!;
+  const grokSuper = BRAND_HUBS.xai!.tiers.find(tier => tier.slug === "grok-super")!;
   assert.equal(hubTierLandingHref(plus, "recharge", stats(900, 300, 122, 145)), "/products/chatgpt-plus/recharge");
   assert.equal(hubTierLandingHref(plus, "recharge", stats(2, 1, 122, 145)), null);
-  assert.equal(hubTierLandingHref(go, "recharge", stats(900, 300, 30, 40)), null);
+  assert.equal(hubTierLandingHref(go, "recharge", stats(900, 300, 30, 40)), "/products/chatgpt-go/recharge");
+  assert.equal(hubTierLandingHref(grokSuper, "recharge", stats(900, 300, 500, 600)), null);
 });
 
 test("the summary names the first tiers with their official and recharge prices", () => {

@@ -35,9 +35,13 @@ test("only listed products and known deliveries resolve", () => {
   assert.equal(landingProduct("toString"), null);
 });
 
-test("every landing product points at an official plan that exists", () => {
+test("every landing product with an official link points at an official plan that exists", () => {
   for (const [slug, product] of Object.entries(LANDING_PRODUCTS)) {
-    const plan = OFFICIAL_SUBSCRIPTION_PLAN_CATALOG.find(item => item.vendor === product.official.vendor && item.planCode === product.official.planCode);
+    if (!product.official) {
+      assert.equal(landingOfficialHref(product), null);
+      continue;
+    }
+    const plan = OFFICIAL_SUBSCRIPTION_PLAN_CATALOG.find(item => item.vendor === product.official!.vendor && item.planCode === product.official!.planCode);
     assert.ok(plan, `${slug} has no official plan`);
     assert.equal(landingOfficialHref(product), `/official-prices/${product.official.vendor}__${product.official.planCode}`);
   }

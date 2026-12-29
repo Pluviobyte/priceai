@@ -133,7 +133,7 @@ export default async function DeliveryLandingPage({ params }: { params: Params }
       <nav>
         {otherKinds.map(other => <Link key={other.key} href={landingPath(product.slug, other.key)}>{landingHeading(product.name, other)}</Link>)}
         {siblings.map(entry => <Link key={entry.slug} href={landingPath(entry.slug, entry.key)}>{landingHeading(entry.name, kind)}</Link>)}
-        <Link href={landingOfficialHref(landing)}>{product.name} 官方各地区价格</Link>
+        {landingOfficialHref(landing) && <Link href={landingOfficialHref(landing)!}>{product.name} 官方各地区价格</Link>}
         <Link href={`/products/${product.slug}`}>{product.name} 全部交付方式</Link>
       </nav>
     </section>

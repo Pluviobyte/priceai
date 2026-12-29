@@ -100,6 +100,26 @@ export const BRAND_HUBS: Readonly<Record<string, BrandHub>> = {
     officialNote: "Claude 各档窗口限制与周额度以 Anthropic 官方定价页为准，官方价格页附来源链接。",
     guide: { href: "/guides/are-ai-subscription-card-shops-reliable", label: "卡网靠谱吗：先看懂商品标题、质保和售后再下单" },
   },
+  xai: {
+    key: "xai",
+    platform: "Grok",
+    brand: "xAI",
+    alias: "SuperGrok 会员",
+    tiers: [
+      { slug: "grok-plus", official: { vendor: "xai", planCode: "grok-plus-monthly" }, name: "Grok Plus", summary: "入门付费档，官网 $8/月，适合轻度体验实时联网与 Grok 图像生成。" },
+      { slug: "supergrok", official: { vendor: "xai", planCode: "supergrok-monthly" }, name: "Grok Premium", summary: "最常见个人主力档（原 SuperGrok），官网 $30/月，配更高模型额度与深度搜索。" },
+      { slug: "grok-super", official: { vendor: "xai", planCode: "supergrok-plus-monthly" }, name: "Grok Super", summary: "高配 $100/月档（原 SuperGrok Plus），面向高频推理与多任务工作流。" },
+      { slug: "supergrok-heavy", official: { vendor: "xai", planCode: "grok-ultra-monthly" }, name: "Grok Ultra", summary: "最高配 $200/月档（原 SuperGrok Heavy），提供最高用量上限与最新高阶模型。" },
+    ],
+    choose: [
+      "轻度尝鲜或预算有限：Plus（$8/月）。",
+      "日常主力用 Grok 对话、实时搜索和生图：Premium（原 SuperGrok，$30/月）。",
+      "高频深度推理或重度多代理任务：再看 Super（$100/月）与 Ultra（$200/月）。",
+      "买卡网代充或成品号前核清是独立 grok.com 会员还是 X 平台捆绑订阅，并确认是否支持续费与质保天数。",
+    ],
+    officialNote: "Grok 各档最新权益与命名以 grok.com/pricing 官方说明为准，官方价格页附核验时间与来源链接。",
+    guide: { href: "/guides/how-to-subscribe-ai-officially", label: "怎么自己官方订阅 AI 会员（Apple ID / Google Play / 官网）" },
+  },
 };
 
 export function brandHub(key: string): BrandHub | null {

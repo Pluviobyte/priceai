@@ -50,21 +50,27 @@ export const DELIVERY_KINDS: Readonly<Record<DeliveryKey, DeliveryKind>> = {
 export interface LandingProduct {
   /** Another name the same plan is searched by. */
   alias?: string;
-  official: { vendor: string; planCode: string };
+  official?: { vendor: string; planCode: string };
 }
 
 /** The products that get landing pages. A product with too few offers still drops out on its own. */
 export const LANDING_PRODUCTS: Readonly<Record<string, LandingProduct>> = {
+  "chatgpt-go": { alias: "GPT Go", official: { vendor: "openai", planCode: "chatgpt-go-monthly" } },
   "chatgpt-plus": { alias: "GPT Plus", official: { vendor: "openai", planCode: "chatgpt-plus-monthly" } },
   "chatgpt-pro-5x": { alias: "GPT Pro 100 刀档", official: { vendor: "openai", planCode: "chatgpt-pro-5x-monthly" } },
   "chatgpt-pro-20x": { alias: "GPT Pro 200 刀档", official: { vendor: "openai", planCode: "chatgpt-pro-20x-monthly" } },
   "chatgpt-pro-500": { official: { vendor: "openai", planCode: "chatgpt-pro-500-monthly" } },
+  "chatgpt-team": { alias: "GPT Team 车位" },
+  "codex-credits": { alias: "Codex 额度" },
   "claude-pro": { official: { vendor: "anthropic", planCode: "claude-pro-monthly" } },
   "claude-max-5x": { official: { vendor: "anthropic", planCode: "claude-max-5x-monthly" } },
   "claude-max-20x": { alias: "Claude Max 20x", official: { vendor: "anthropic", planCode: "claude-max-20x-monthly" } },
   "gemini-pro": { alias: "Gemini Pro", official: { vendor: "google", planCode: "google-ai-pro-monthly" } },
   "google-ai-ultra": { alias: "Gemini Ultra 20x", official: { vendor: "google", planCode: "google-ai-ultra-monthly" } },
   "google-ai-ultra-5x": { alias: "Gemini Ultra 5x", official: { vendor: "google", planCode: "google-ai-ultra-5x-monthly" } },
+  "grok-plus": { alias: "Grok 8 刀档", official: { vendor: "xai", planCode: "grok-plus-monthly" } },
+  "supergrok": { alias: "Grok 会员", official: { vendor: "xai", planCode: "supergrok-monthly" } },
+  "supergrok-heavy": { alias: "Grok Ultra", official: { vendor: "xai", planCode: "grok-ultra-monthly" } },
 };
 
 /** Fewer in-stock offers, or fewer shops behind them, is a table too thin to be worth a search result. */
@@ -104,8 +110,8 @@ export function landingPath(slug: string, key: DeliveryKey): string {
   return `/products/${slug}/${key}`;
 }
 
-export function landingOfficialHref(product: LandingProduct): string {
-  return officialPriceHref(product.official);
+export function landingOfficialHref(product: LandingProduct): string | null {
+  return product.official ? officialPriceHref(product.official) : null;
 }
 
 export function isIndexableLanding(stats: Pick<DeliveryLandingStats, "available" | "shops"> | null | undefined): boolean {

@@ -9,6 +9,25 @@ const ORIGIN = (process.env.PUBLIC_BASE_URL ?? "https://priceai.io").replace(/\/
 const KEY = process.env.INDEXNOW_KEY ?? "e7b4c9a2f1d84e63b0a5c8d2f4e91a37";
 const ENDPOINT = "https://api.indexnow.org/indexnow";
 
+const LANDING_SLUGS = [
+  "chatgpt-go",
+  "chatgpt-plus",
+  "chatgpt-pro-5x",
+  "chatgpt-pro-20x",
+  "chatgpt-pro-500",
+  "chatgpt-team",
+  "codex-credits",
+  "claude-pro",
+  "claude-max-5x",
+  "claude-max-20x",
+  "gemini-pro",
+  "google-ai-ultra-5x",
+  "google-ai-ultra",
+  "grok-plus",
+  "supergrok",
+  "supergrok-heavy",
+];
+
 const DEFAULT_PATHS = [
   "/",
   "/channels",
@@ -17,20 +36,12 @@ const DEFAULT_PATHS = [
   "/brands/openai",
   "/brands/google",
   "/brands/anthropic",
-  "/products/chatgpt-plus",
-  "/products/chatgpt-plus/recharge",
-  "/products/chatgpt-plus/account",
-  "/products/chatgpt-pro-5x",
-  "/products/chatgpt-pro-20x",
-  "/products/claude-pro",
-  "/products/claude-max-5x",
-  "/products/claude-max-20x",
-  "/products/gemini-pro",
-  "/products/gemini-pro/recharge",
-  "/products/gemini-pro/account",
-  "/products/google-ai-ultra-5x",
-  "/products/google-ai-ultra",
-  "/products/supergrok",
+  "/brands/xai",
+  ...LANDING_SLUGS.flatMap((slug) => [
+    `/products/${slug}`,
+    `/products/${slug}/recharge`,
+    `/products/${slug}/account`,
+  ]),
   "/guides",
   "/guides/chatgpt-subscription-options",
   "/guides/are-ai-subscription-card-shops-reliable",
