@@ -25,7 +25,12 @@ export async function findDueSources(
         or(isNull(sources.nextRunAt), lte(sources.nextRunAt, now)),
       ),
     )
-    .orderBy(sql`${sources.refreshPriority} desc`, sql`${sources.lastSuccessAt} asc nulls first`, sql`${sources.nextRunAt} asc nulls first`, asc(sources.id))
+    .orderBy(
+      sql`${sources.refreshPriority} desc`,
+      sql`greatest(${sources.lastSuccessAt}, coalesce(${sources.lastCheckedAt}, ${sources.lastSuccessAt})) asc nulls first`,
+      sql`${sources.nextRunAt} asc nulls first`,
+      asc(sources.id),
+    )
     .limit(limit);
 }
 
@@ -81,7 +86,8 @@ export async function findChannelWork(db: Database, busyPlatforms: readonly stri
     ? sql`${key} not in (${sql.join(busyPlatforms.map(k=>sql`${k}`),sql`,`)})` : sql`true`;
   const {rows}=await db.execute<ChannelWork>(sql`with work as (
     select s.id,'crawl' as kind,${sourceKey} as platform,s.canonical_entry_url as url,
-      -s.refresh_priority as priority,0 as candidate_priority,s.last_success_at as age from sources s
+      -s.refresh_priority as priority,0 as candidate_priority,
+      greatest(s.last_success_at, coalesce(s.last_checked_at, s.last_success_at)) as age from sources s
       where s.enabled and s.collector_kind<>'browser' and (s.next_run_at is null or s.next_run_at<=now())
         and ${free(sourceKey)} and ${platformAvailableSql(sourceKey)}
     union all

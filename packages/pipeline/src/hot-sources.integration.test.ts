@@ -92,5 +92,17 @@ test('sources holding the lowest published prices are refreshed first within a p
     await db.execute(sql`update sources set consecutive_failures=2,health_status='retrying' where id=${second}::uuid`);
     await prioritizeHotSources(db,{topK:3,intervalMs:2*3_600_000,capacityShare:0.5});
     assert.equal((await priority()).get(second)!.refresh_priority,0);
+
+    // Scoped refreshes update last_checked_at without updating last_success_at (full sweep).
+    // prioritizeHotSources must measure the 2h cadence from last_checked_at so it never resets
+    // next_run_at back to now() in a tight loop.
+    const checkedRecently = new Date(now.getTime() - 10 * 60_000);
+    await db.execute(sql`update sources set last_success_at=${hoursAgo(8)}, last_checked_at=${checkedRecently},
+      next_run_at=${new Date(now.getTime() + 10 * 3_600_000)} where id=${third}::uuid`);
+    await prioritizeHotSources(db,{topK:3,intervalMs:2*3_600_000,capacityShare:0.5});
+    const thirdAfter = (await priority()).get(third)!;
+    assert.equal(thirdAfter.refresh_priority, 1);
+    assert.ok(Math.abs(thirdAfter.next_run_at.getTime() - (checkedRecently.getTime() + 2 * 3_600_000)) < 5_000,
+      'scoped hot source should wait 2h from last_checked_at, not become immediately due');
   } finally {await handle.close();await admin.query(`drop database "${name}"`);await admin.end();}
 });

@@ -94,10 +94,14 @@ export async function prioritizeHotSources(db: Database, options: HotSourceOptio
       where refresh_priority<>0 and not (id = any(${ids}))`);
     await tx.execute(sql`update sources set refresh_priority=1
       where refresh_priority<>1 and id = any(${ids})`);
+    // Scoped refreshes update last_checked_at without moving last_success_at (which tracks
+    // full-catalog sweeps). Measuring freshness from the latest healthy check/success keeps
+    // scoped hot sources on the 2-hour cadence instead of resetting next_run_at to now() every tick.
+    const lastRefresh = sql`greatest(last_success_at, coalesce(last_checked_at, last_success_at))`;
     const advanced = await tx.execute(sql`update sources
-      set next_run_at=greatest(now(), last_success_at + ${intervalMs} * interval '1 millisecond')
+      set next_run_at=greatest(now(), ${lastRefresh} + ${intervalMs} * interval '1 millisecond')
       where id = any(${ids}) and last_success_at is not null
-        and (next_run_at is null or next_run_at > last_success_at + ${intervalMs} * interval '1 millisecond')
+        and (next_run_at is null or next_run_at > ${lastRefresh} + ${intervalMs} * interval '1 millisecond')
         and (next_run_at is null or next_run_at > now())`);
     const platforms = new Map<string, { platform: string; candidates: number; budget: number; hot: number }>();
     for (const row of rows) {
