@@ -169,7 +169,23 @@ export function hubHeading(hub: BrandHub): string {
   return `${hub.platform} 会员价格：${tierList(hub)} 各档多少钱`;
 }
 
-export function hubTitle(hub: BrandHub): string {
+const HUB_FLAGSHIP_TIER: Readonly<Record<string, string>> = {
+  openai: "chatgpt-plus",
+  google: "gemini-pro",
+  anthropic: "claude-pro",
+  xai: "supergrok",
+};
+
+export function hubTitle(hub: BrandHub, facts?: ReadonlyMap<string, HubTierFacts> | null): string {
+  if (facts) {
+    const flagshipSlug = HUB_FLAGSHIP_TIER[hub.key];
+    const flagshipTier = hub.tiers.find(tier => tier.slug === flagshipSlug) ?? hub.tiers[0];
+    const flagshipFacts = flagshipTier ? facts.get(flagshipTier.slug) : undefined;
+    const range = flagshipFacts?.recharge ? commonPriceRange(flagshipFacts.recharge) : null;
+    if (flagshipTier && range) {
+      return `${hub.platform} 会员价格（${tierShortName(hub, flagshipTier)} 代充 ${range}）：${tierList(hub)} 官方与卡网比价 | PriceAI`;
+    }
+  }
   return `${hub.platform} 会员价格对比：${tierList(hub)} 各档官方价、代充价 | PriceAI`;
 }
 
@@ -200,7 +216,7 @@ export function hubSummary(hub: BrandHub, facts: ReadonlyMap<string, HubTierFact
 
 export function hubDescription(hub: BrandHub, facts: ReadonlyMap<string, HubTierFacts> | null): string {
   const live = facts ? hubSummary(hub, facts) : "";
-  return `${hub.platform}（${hub.alias}）各档价格一览：${tierList(hub)} 的美国官网价、最便宜的官方地区价、代充和成品号常见价。${live}`;
+  return `${live}${hub.platform}（${hub.alias}）各档价格一览：${tierList(hub)} 的美国官网价、最便宜的官方地区价、代充和成品号常见价。`;
 }
 
 /** Tiers with enough to show: an official price on record or a delivery with a common price. */

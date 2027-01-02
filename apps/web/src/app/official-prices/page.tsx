@@ -15,8 +15,8 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/official-prices" },
-  title: "AI 官方订阅价格对比 | PriceAI",
-  description: "对比 ChatGPT、Claude 与 Grok 等 AI 官方订阅在官网、iOS Store 和 Google Play 的公开价格与购买条件。",
+  title: "ChatGPT、Claude、Gemini、Grok 官方订阅价格对比：各区最低价一览 | PriceAI",
+  description: "横向对比 OpenAI、Anthropic、Google 与 xAI 全系 AI 会员在官网、iOS Store 和 Google Play 的公开标价、最便宜地区价、人民币估算与官方页面证据。",
 };
 
 const vendorNames: Record<string, string> = { anthropic: "Claude", openai: "ChatGPT", google: "Gemini", xai: "Grok" };

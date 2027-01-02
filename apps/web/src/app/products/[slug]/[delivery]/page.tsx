@@ -3,8 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getProductIdentity, getPublicProductListing, type PublicOfferDetail } from "@/lib/public-catalog";
 import {
-  commonPriceMethod, commonPriceRange, deliveryKind, isIndexableLanding, landingDescription, landingHeading, landingOfficialHref,
-  landingPath, landingProduct, landingSummary, landingTitle, DELIVERY_KINDS, type DeliveryLandingStats,
+  commonPriceMethod, commonPriceRange, deliveryKind, isIndexableLanding, landingDescription, landingDisplayName, landingHeading, landingOfficialHref,
+  landingPath, landingProduct, landingSecondaryName, landingSummary, landingTitle, DELIVERY_KINDS, type DeliveryLandingStats,
 } from "@/lib/delivery-landing";
 import { getDeliveryLandingStats, landingStatsKey, type DeliveryLandingStatsBySlug } from "@/lib/delivery-landing-data";
 import { SiteFooter } from "../../../site-footer";
@@ -56,7 +56,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const all = await getDeliveryLandingStats().catch(() => null);
   const stats = all ? all.get(landingStatsKey(product.slug, kind.key)) ?? NO_OFFERS : null;
   return {
-    title: landingTitle(product.name, kind, landing),
+    title: landingTitle(product.name, kind, landing, stats),
     description: landingDescription(product.name, kind, landing, stats),
     alternates: { canonical: landingPath(product.slug, kind.key) },
     ...(stats && !isIndexableLanding(stats) ? { robots: { index: false, follow: true } } : {}),
@@ -83,12 +83,14 @@ export default async function DeliveryLandingPage({ params }: { params: Params }
   const siblings = [...all.values()].filter(entry => entry.key === kind.key && entry.slug !== product.slug
     && entry.brand === product.brand && isIndexableLanding(entry)).sort((a, b) => b.available - a.available);
 
+  const leadName = landingDisplayName(product.name, landing);
+  const secondaryName = landingSecondaryName(product.name, landing);
   return <div className="priceai-page priceai-product-page"><main className="priceai-product-shell">
     <Link className="priceai-product-back" href={`/products/${product.slug}`}>←　返回 {product.name} 全部报价</Link>
     <section className="priceai-product-hero">
       <div className="priceai-product-tags"><span>{platform}</span><span>{kind.label}</span></div>
-      <h1>{landingHeading(product.name, kind)}</h1>
-      <p>{landingSummary(product.name, kind, stats)}{landing.alias ? `${product.name} 也常被叫做 ${landing.alias}。` : ""}下单前请核验原始商品名、交付方式和售后规则。</p>
+      <h1>{landingHeading(product.name, kind, landing)}</h1>
+      <p>{landingSummary(leadName, kind, stats)}{secondaryName ? `${leadName} 也常被叫做 ${secondaryName}。` : ""}下单前请核验原始商品名、交付方式和售后规则。</p>
       {stats.available > 0 && <dl className={styles.facts}>
         <div><dt>有货报价</dt><dd>{stats.available.toLocaleString("zh-CN")} 条</dd></div>
         <div><dt>店铺</dt><dd>{stats.shops.toLocaleString("zh-CN")} 家</dd></div>
@@ -131,8 +133,8 @@ export default async function DeliveryLandingPage({ params }: { params: Params }
     <section className={styles.related}>
       <h2>相关价格</h2>
       <nav>
-        {otherKinds.map(other => <Link key={other.key} href={landingPath(product.slug, other.key)}>{landingHeading(product.name, other)}</Link>)}
-        {siblings.map(entry => <Link key={entry.slug} href={landingPath(entry.slug, entry.key)}>{landingHeading(entry.name, kind)}</Link>)}
+        {otherKinds.map(other => <Link key={other.key} href={landingPath(product.slug, other.key)}>{landingHeading(product.name, other, landing)}</Link>)}
+        {siblings.map(entry => <Link key={entry.slug} href={landingPath(entry.slug, entry.key)}>{landingHeading(entry.name, kind, landingProduct(entry.slug))}</Link>)}
         {landingOfficialHref(landing) && <Link href={landingOfficialHref(landing)!}>{product.name} 官方各地区价格</Link>}
         <Link href={`/products/${product.slug}`}>{product.name} 全部交付方式</Link>
       </nav>

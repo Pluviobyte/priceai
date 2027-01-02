@@ -8,11 +8,11 @@ import { docsArticles } from "./docs-content";
 
 /** The fixed pages the sitemap lists. /subscriptions renders /channels and declares it canonical, so only /channels is listed. */
 export function sitemapStaticPaths(): string[] {
-  return ["", "/search", "/changes", "/calculator", "/channels", "/official-prices", "/official-prices/regions", "/official-api", "/api-transit", "/api-transit/models", "/api-transit/detector", "/methodology", "/status", "/submit", "/merchant-feed", "/guides", "/guides/why-ai-subscription-prices-differ", "/guides/ai-subscription-region-price-risks", "/guides/how-to-subscribe-ai-officially", "/guides/apple-id-ai-subscription", "/guides/google-play-ai-subscription", "/guides/visa-card-for-ai-subscription", "/guides/ai-subscription-gift-card", "/guides/are-ai-subscription-card-shops-reliable", "/guides/chatgpt-subscription-options", "/guides/api-transit", "/guides/self-host-api-transit", "/account-safety", "/contact", "/docs", ...docsArticles.map((article) => `/docs/${article.slug}`), "/commercial", "/support", "/wholesale"];
+  return ["", "/changes", "/calculator", "/channels", "/official-prices", "/official-prices/regions", "/official-api", "/api-transit", "/api-transit/models", "/api-transit/detector", "/methodology", "/status", "/submit", "/merchant-feed", "/guides", "/guides/why-ai-subscription-prices-differ", "/guides/ai-subscription-region-price-risks", "/guides/how-to-subscribe-ai-officially", "/guides/apple-id-ai-subscription", "/guides/google-play-ai-subscription", "/guides/visa-card-for-ai-subscription", "/guides/ai-subscription-gift-card", "/guides/are-ai-subscription-card-shops-reliable", "/guides/chatgpt-subscription-options", "/guides/api-transit", "/guides/self-host-api-transit", "/account-safety", "/contact", "/docs", ...docsArticles.map((article) => `/docs/${article.slug}`), "/commercial", "/support", "/wholesale"];
 }
 
 /** Pages that render the live card-shop publication. */
-export const LIVE_PATHS: ReadonlySet<string> = new Set(["", "/search", "/changes", "/channels", "/status", "/api-transit", "/api-transit/models"]);
+export const LIVE_PATHS: ReadonlySet<string> = new Set(["", "/changes", "/channels", "/status", "/api-transit", "/api-transit/models"]);
 
 /** Pages that render the verified official prices. */
 export const OFFICIAL_PATHS: ReadonlySet<string> = new Set(["/official-prices", "/official-prices/regions"]);

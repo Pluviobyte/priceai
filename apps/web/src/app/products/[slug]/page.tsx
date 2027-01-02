@@ -4,6 +4,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getProductIdentity, getPublicProductListing, type OfferFilters, type PublicOfferDetail } from "@/lib/public-catalog";
+import { landingProduct } from "@/lib/delivery-landing";
+import { getDeliveryLandingStats, landingStatsKey } from "@/lib/delivery-landing-data";
+import { productDescription, productTitle, type ProductSeoFacts } from "@/lib/product-seo";
 import { deliveryModeTabs } from "@/lib/delivery-modes";
 import { SiteFooter } from "../../site-footer";
 import { PriceFollowSection } from "./price-follow";
@@ -37,7 +40,28 @@ function stockLabel(offer: PublicOfferDetail): string {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const product = await getProductIdentity(slug);
-  return product ? { title: `${product.name} 价格对比：渠道报价 | PriceAI`, description: `汇总 ${product.name} 在各卡网渠道的代充、成品账号与兑换码实时公开报价，支持按交付方式、库存状态、质保与接码筛选，并可回溯商家原站与最近核验时间。`, alternates: { canonical: `/products/${product.slug}` } } : { title: "产品未找到 | PriceAI" };
+  if (!product) return { title: "产品未找到 | PriceAI" };
+  let facts: ProductSeoFacts | null = null;
+  if (landingProduct(slug)) {
+    const all = await getDeliveryLandingStats().catch(() => null);
+    if (all) {
+      const rechargeStats = all.get(landingStatsKey(slug, "recharge")) ?? null;
+      const accountStats = all.get(landingStatsKey(slug, "account")) ?? null;
+      const available = (rechargeStats?.available ?? 0) + (accountStats?.available ?? 0);
+      const shops = Math.max(rechargeStats?.shops ?? 0, accountStats?.shops ?? 0);
+      facts = { available, shops, rechargeStats, accountStats };
+    }
+  } else {
+    // Reuses the same 5-minute publication-keyed cache entry that the page renders from.
+    const listing = await getPublicProductListing(slug, { stock: "available", sort: "default" }, 1).catch(() => null);
+    if (listing) facts = { available: listing.overview.available };
+  }
+  const subject = { slug: product.slug, name: product.name, family: product.family };
+  return {
+    title: productTitle(subject, facts),
+    description: productDescription(subject, facts),
+    alternates: { canonical: `/products/${product.slug}` },
+  };
 }
 
 export default async function ProductPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {

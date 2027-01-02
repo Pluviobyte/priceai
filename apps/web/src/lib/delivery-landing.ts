@@ -48,6 +48,8 @@ export const DELIVERY_KINDS: Readonly<Record<DeliveryKey, DeliveryKind>> = {
 };
 
 export interface LandingProduct {
+  /** The name buyers actually type into search when it differs from the catalog display name. */
+  searchName?: string;
   /** Another name the same plan is searched by. */
   alias?: string;
   official?: { vendor: string; planCode: string };
@@ -65,12 +67,12 @@ export const LANDING_PRODUCTS: Readonly<Record<string, LandingProduct>> = {
   "claude-pro": { official: { vendor: "anthropic", planCode: "claude-pro-monthly" } },
   "claude-max-5x": { official: { vendor: "anthropic", planCode: "claude-max-5x-monthly" } },
   "claude-max-20x": { alias: "Claude Max 20x", official: { vendor: "anthropic", planCode: "claude-max-20x-monthly" } },
-  "gemini-pro": { alias: "Gemini Pro", official: { vendor: "google", planCode: "google-ai-pro-monthly" } },
-  "google-ai-ultra": { alias: "Gemini Ultra 20x", official: { vendor: "google", planCode: "google-ai-ultra-monthly" } },
-  "google-ai-ultra-5x": { alias: "Gemini Ultra 5x", official: { vendor: "google", planCode: "google-ai-ultra-5x-monthly" } },
+  "gemini-pro": { searchName: "Gemini Pro", alias: "Google AI Pro", official: { vendor: "google", planCode: "google-ai-pro-monthly" } },
+  "google-ai-ultra": { searchName: "Gemini Ultra 20x", alias: "Google AI Ultra", official: { vendor: "google", planCode: "google-ai-ultra-monthly" } },
+  "google-ai-ultra-5x": { searchName: "Gemini Ultra 5x", alias: "Google AI Ultra 5x", official: { vendor: "google", planCode: "google-ai-ultra-5x-monthly" } },
   "grok-plus": { alias: "Grok 8 刀档", official: { vendor: "xai", planCode: "grok-plus-monthly" } },
-  "supergrok": { alias: "Grok 会员", official: { vendor: "xai", planCode: "supergrok-monthly" } },
-  "supergrok-heavy": { alias: "Grok Ultra", official: { vendor: "xai", planCode: "grok-ultra-monthly" } },
+  "supergrok": { searchName: "SuperGrok", alias: "Grok Premium", official: { vendor: "xai", planCode: "supergrok-monthly" } },
+  "supergrok-heavy": { searchName: "Grok Ultra", alias: "SuperGrok Heavy", official: { vendor: "xai", planCode: "grok-ultra-monthly" } },
 };
 
 /** Fewer in-stock offers, or fewer shops behind them, is a table too thin to be worth a search result. */
@@ -118,12 +120,33 @@ export function isIndexableLanding(stats: Pick<DeliveryLandingStats, "available"
   return (stats?.available ?? 0) >= MIN_INDEXABLE_OFFERS && (stats?.shops ?? 0) >= MIN_INDEXABLE_SHOPS;
 }
 
-export function landingHeading(productName: string, kind: DeliveryKind): string {
-  return `${productName} ${kind.label}价格对比`;
+export function landingDisplayName(productName: string, product?: LandingProduct | null): string {
+  return product?.searchName ?? productName;
 }
 
-export function landingTitle(productName: string, kind: DeliveryKind, product: LandingProduct): string {
-  return `${landingHeading(productName, kind)}：${product.alias ? `${product.alias} ` : ""}${kind.searchPhrase} | PriceAI`;
+export function landingSecondaryName(productName: string, product?: LandingProduct | null): string | undefined {
+  const lead = landingDisplayName(productName, product);
+  const candidate = product?.alias ?? (lead !== productName ? productName : undefined);
+  return candidate && candidate !== lead ? candidate : undefined;
+}
+
+export function landingHeading(productName: string, kind: DeliveryKind, product?: LandingProduct | null): string {
+  return `${landingDisplayName(productName, product)} ${kind.label}价格对比`;
+}
+
+export function landingTitle(productName: string, kind: DeliveryKind, product: LandingProduct, stats?: DeliveryLandingStats | null): string {
+  const lead = landingDisplayName(productName, product);
+  const alt = landingSecondaryName(productName, product);
+  const range = stats ? commonPriceRange(stats) : null;
+  if (range) {
+    return alt
+      ? `${lead} ${kind.label}价格（月付 ${range}）：${alt} ${kind.searchPhrase} | PriceAI`
+      : `${lead} ${kind.label}价格（月付 ${range}）：${stats!.shops} 家卡网${kind.searchPhrase} | PriceAI`;
+  }
+  if (stats && stats.available > 0 && stats.shops > 0) {
+    return `${lead} ${kind.label}价格（${stats.shops} 家有货）：${alt ? `${alt} ` : ""}${kind.searchPhrase} | PriceAI`;
+  }
+  return `${lead} ${kind.label}价格对比：${alt ? `${alt} ` : ""}${kind.searchPhrase} | PriceAI`;
 }
 
 function yuan(value: number): string {
@@ -148,9 +171,14 @@ export function landingSummary(productName: string, kind: DeliveryKind, stats: D
 }
 
 export function landingDescription(productName: string, kind: DeliveryKind, product: LandingProduct, stats: DeliveryLandingStats | null): string {
-  const alias = product.alias ? `（也叫 ${product.alias} ${kind.label}）` : "";
-  const live = stats && stats.available > 0 ? landingSummary(productName, kind, stats) : "";
-  return `对比各渠道的 ${productName} ${kind.label}价格${alias}。${live}每条报价附原始商品名、库存、质保和更新时间。`;
+  const lead = landingDisplayName(productName, product);
+  const alt = landingSecondaryName(productName, product);
+  const also = alt ? `（也叫 ${alt} ${kind.label}）` : "";
+  if (stats && stats.available > 0) {
+    const range = commonPriceRange(stats);
+    return `实时收录 ${stats.shops} 家卡网 ${stats.available} 条 ${lead} ${kind.label}现货报价${range ? `，月付常见价 ${range}` : ""}。对比 ${lead}${also} 各渠道价格、原始商品名、质保与核验时间。`;
+  }
+  return `对比各渠道的 ${lead} ${kind.label}价格${also}。每条报价附原始商品名、库存、质保和更新时间。`;
 }
 
 /** What the common price counts, in words, for the page that shows it. */

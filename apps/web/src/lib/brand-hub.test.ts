@@ -17,8 +17,16 @@ const empty: HubTierFacts = { usPrice: null, usCny: null, lowest: null, recharge
 
 test("the hub answers the price of every tier by the name people search", () => {
   assert.equal(hubTitle(openai), "ChatGPT 会员价格对比：Go、Plus、Pro 各档官方价、代充价 | PriceAI");
+  assert.equal(
+    hubTitle(openai, new Map([["chatgpt-plus", { ...empty, recharge: stats(900, 300, 122, 145) }]])),
+    "ChatGPT 会员价格（Plus 代充 ¥122–¥145）：Go、Plus、Pro 官方与卡网比价 | PriceAI",
+  );
   assert.equal(hubHeading(openai), "ChatGPT 会员价格：Go、Plus、Pro 各档多少钱");
   assert.match(hubDescription(openai, null), /^ChatGPT（GPT 会员）各档价格一览/);
+  assert.match(
+    hubDescription(openai, new Map([["chatgpt-plus", { ...empty, usPrice: "$20", recharge: stats(900, 300, 122, 145) }]])),
+    /^Plus 官网 \$20\/月，代充常见 ¥122–¥145。ChatGPT（GPT 会员）各档价格一览/,
+  );
   const google = BRAND_HUBS.google!;
   assert.equal(hubTitle(google), "Gemini 会员价格对比：Plus、Pro、Ultra 各档官方价、代充价 | PriceAI");
   assert.equal(hubHeading(google), "Gemini 会员价格：Plus、Pro、Ultra 各档多少钱");

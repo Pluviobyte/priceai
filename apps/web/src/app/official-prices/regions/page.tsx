@@ -18,8 +18,8 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/official-prices/regions" },
-  title: "AI 官方订阅地区价格对照表 | PriceAI",
-  description: "横向比较 ChatGPT、Claude、Gemini 与 Grok 官方订阅在不同国家和应用商店的原币价格、人民币估算与核验时间。",
+  title: "AI 订阅哪个国家最便宜？ChatGPT、Claude、Gemini、Grok 全球地区价对照 | PriceAI",
+  description: "每日核验 ChatGPT Plus/Pro、Claude Pro/Max/Ultra、Gemini Pro/Ultra 与 Grok 在 170+ 国家官网、iOS App Store 与 Google Play 的原币标价与人民币换算，一眼查出最便宜地区。",
 };
 
 const channelNames: Record<string, string> = {

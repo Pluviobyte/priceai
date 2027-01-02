@@ -12,8 +12,8 @@ import { ChannelFilterForm } from "./filter-form";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "卡网订阅比价：AI 代充、成品账号与团队席位 | PriceAI",
-  description: "比较 ChatGPT、Claude、Gemini 等 AI 订阅的卡网报价。按交付方式、期限、质保和库存筛选，查看原始商品、核验时间与商家来源。",
+  title: "AI 卡网比价大全：ChatGPT、Claude、Gemini 代充与成品号实时报价 | PriceAI",
+  description: "实时聚合上千家卡网店铺的 ChatGPT、Claude、Gemini、Grok 与 Cursor 现货报价，按代充、成品账号、团队席位、质保与接码筛选，标注真实库存、原始标题与核验时间。",
   alternates: { canonical: "/channels" },
 };
 

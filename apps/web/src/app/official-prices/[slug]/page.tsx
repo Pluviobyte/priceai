@@ -89,7 +89,11 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     }
   }
   return {
-    title: plan ? `${plan.displayName} 价格｜官方订阅地区价，各区多少钱 | PriceAI` : "官方订阅地区价 | PriceAI",
+    title: plan
+      ? summary
+        ? `${plan.displayName} 哪个地区最便宜？（最低约 ${yuan(Number(summary.lowest.cnyEstimate), 0)}）官方各区价格 | PriceAI`
+        : `${plan.displayName} 价格｜官方订阅各地区多少钱 | PriceAI`
+      : "官方订阅地区价 | PriceAI",
     description: plan
       // Whole yuan: the figure moves with the exchange rate every day, and a snippet should not.
       ? summary ? `${lowestRegionAnswer(plan.displayName, summary, 0)}对比 ${summary.regionCount} 个地区的官方订阅标价，附原币金额、汇率日期和证据链接。`

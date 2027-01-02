@@ -32,7 +32,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   if (hub) {
     const facts = await getBrandHubFacts(hub).catch(() => null);
     return {
-      title: hubTitle(hub),
+      title: hubTitle(hub, facts),
       description: hubDescription(hub, facts),
       alternates: { canonical: brandHubPath(hub) },
       ...(isIndexableHub(hub, facts) ? {} : { robots: { index: false, follow: true } }),
